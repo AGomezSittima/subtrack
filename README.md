@@ -33,6 +33,7 @@ just e2e-setup        # Playwright Chromium for the UI suite
 | `just up fastapi` / `just up spring`   | Start the stack with one backend at http://127.0.0.1:8080           |
 | `just dev fastapi` / `just dev spring` | The same plus the API docs (Swagger UI) at http://127.0.0.1:8081    |
 | `just down`                            | Stop the stack; data stays on the `subs-data` volume                |
+| `just reset-data`                      | Delete all local data (asks first): removes the `subs-data` volumes |
 | `just lint` / `just fmt`               | Lint and format every part                                          |
 | `just test`                            | Static checks, unit tests, then the API suite against both backends |
 | `just test-e2e`                        | Browser suite against both backends                                 |
@@ -40,6 +41,10 @@ just e2e-setup        # Playwright Chromium for the UI suite
 | `just gen`                             | Regenerate types from `contract/openapi.yaml`                       |
 
 `just test`, `just test-e2e` and `just test-docs` start their own stack under the Compose project `subtrack-test`, which has its own volume, and remove it afterwards. Stop your own stack first (`just down`), because both use the same ports.
+
+### Migration squash
+
+Until the first release, migrations can be squashed into a new baseline ([ADR 0012](docs/adr/0012-migrations-squashable-until-first-release.md)). Flyway then refuses a volume migrated with the old files. After pulling a squash, run `just reset-data` once, then `just up fastapi` or `just up spring` as usual.
 
 ### Port
 

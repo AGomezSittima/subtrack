@@ -30,6 +30,12 @@ dev profile:
 down:
     docker compose --profile fastapi --profile spring --profile dev down
 
+# Delete all local data: stop the stack and remove its volume and the test stack's volume
+[confirm("This deletes every subscription, setting and passcode on the subs-data volume. Continue?")]
+reset-data:
+    docker compose --profile fastapi --profile spring --profile dev down --volumes --remove-orphans
+    {{ test_compose }} --profile fastapi --profile spring --profile contract --profile dev down --volumes --remove-orphans
+
 # Regenerate types from contract/openapi.yaml
 gen:
     pnpm --filter @subtrack/contract run gen
