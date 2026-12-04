@@ -22,7 +22,7 @@ Full detail: `docs/sdd.md` (API contract, API evolution, Database schema).
 - Rule IDs go only in each case's `rules` field and the file's `rules` list, never in a `description`.
 
 ## Migrations (`db/migrations/`)
-- The only place the schema changes. Flyway naming: `V<n>__short_description.sql`. Never edit an applied migration; add a new one.
+- The only place the schema changes. Flyway naming: `V<n>__short_description.sql`. Never edit an applied migration; add a new one. Squashing into a new baseline is allowed only before the `v1.0.0` tag, with the equivalence check (ADR 0012).
 - Every table has `id INTEGER PRIMARY KEY`; `created_at` / `updated_at` where rows change.
 - Money columns are `INTEGER` cents. Date and timestamp columns are `TEXT` with `CHECK` constraints on their format.
 - Use `CHECK` constraints for enums (status, interval unit, etc.) and foreign keys with explicit `ON DELETE` behavior.
