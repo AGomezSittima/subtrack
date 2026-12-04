@@ -33,5 +33,6 @@ Accepted records are not rewritten. To change a decision, write a new ADR that s
 | [0009](0009-null-follows-the-device-and-no-blank-text.md) | Null follows the device; optional text is null or non-blank | Accepted, amended by 0010 |
 | [0010](0010-trimmed-text.md) | Text is trimmed by the frontend and checked, never changed, by the backends | Accepted |
 | [0011](0011-one-error-per-field.md) | One validation error per field, by precedence | Accepted |
+| [0012](0012-migrations-squashable-until-first-release.md) | Migrations are squashable until the first release | Accepted |
 
 0001 to 0004 record decisions taken on 2026-11-10, when the SRS and SDD were written, before this log existed.

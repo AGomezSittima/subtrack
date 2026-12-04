@@ -102,7 +102,7 @@ export function migrations(): Migration[] {
 }
 
 export function migratedDatabase(): DatabaseSync {
-  // Flyway's sqlite-jdbc connection leaves foreign keys off, and the rebuild migrations require it.
+  // Like Flyway's sqlite-jdbc connection, which leaves foreign keys off; table rebuilds need that.
   const db = new DatabaseSync(":memory:", {
     enableForeignKeyConstraints: false,
   });
