@@ -18,8 +18,8 @@ from subtrack.api.types import (
     ApiDate,
     ApiTimestamp,
     Category,
-    Cents,
     Id,
+    InputCents,
     IntervalCount,
     IntervalUnit,
     Note,
@@ -55,7 +55,7 @@ class SubscriptionCreate(BaseModel):
     name: ServiceName
     category: Category
     plan_name: PlanName | None = None
-    price_cents: Cents
+    price_cents: InputCents
     interval_count: IntervalCount
     interval_unit: IntervalUnit
     anchor_date: ApiDate

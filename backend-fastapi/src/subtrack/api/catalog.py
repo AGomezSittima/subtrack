@@ -8,7 +8,7 @@ from subtrack.api.parameters import QueryParameters, path_id
 from subtrack.api.types import (
     ApiTimestamp,
     Category,
-    Cents,
+    InputCents,
     IntervalCount,
     IntervalUnit,
     PlanName,
@@ -40,7 +40,7 @@ class CatalogPlanInput(BaseModel):
     model_config = _REQUEST
 
     plan: PlanName
-    price_cents: Cents | None = None
+    price_cents: InputCents | None = None
     interval_count: IntervalCount
     interval_unit: IntervalUnit
 

@@ -5,14 +5,14 @@ from pydantic import BaseModel, ConfigDict
 
 from subtrack.api.dependencies import price_service
 from subtrack.api.parameters import path_id
-from subtrack.api.types import ApiDate, ApiTimestamp, Cents
+from subtrack.api.types import ApiDate, ApiTimestamp, InputCents
 from subtrack.service.prices import NewPriceChange, PriceEntry, PriceService
 
 
 class PriceChangeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
-    price_cents: Cents
+    price_cents: InputCents
     effective_from: ApiDate
 
 

@@ -60,7 +60,7 @@ type Category = Literal[
 type IntervalUnit = Literal["day", "week", "month", "year"]
 type SubscriptionStatus = Literal["trial", "active", "paused", "cancelled"]
 type Id = Annotated[int, Field(ge=1, le=INT64_MAX)]
-type Cents = Annotated[int, Field(ge=0, le=INT64_MAX)]
+type InputCents = Annotated[int, Field(ge=0, le=100_000_000)]
 type IntervalCount = Annotated[int, Field(ge=1, le=366)]
 type ReminderDays = Annotated[int, Field(ge=0, le=365)]
 
