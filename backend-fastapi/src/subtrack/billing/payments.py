@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import StrEnum
 
-from subtrack.billing.dates import billing_dates_between
+from subtrack.billing.dates import billing_dates_between, is_billing_date
 from subtrack.billing.errors import BillingErrorCode, BillingInputError
 from subtrack.billing.interval import Interval
 
@@ -161,6 +161,7 @@ def _is_cut_off(
         (status is SubscriptionStatus.PAUSED and paused_at is not None and due > paused_at)
         or (status is SubscriptionStatus.CANCELLED and ends_on is not None and due >= ends_on)
         or (archived_on is not None and due > archived_on)
+        or not is_billing_date(subscription.anchor_date, subscription.interval, due)
     )
 
 

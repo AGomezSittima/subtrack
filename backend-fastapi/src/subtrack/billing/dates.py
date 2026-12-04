@@ -34,3 +34,14 @@ def billing_dates_between(
         if due >= start:
             yield due
         n += 1
+
+
+def first_billing_date_on_or_after(anchor: date, interval: Interval, day: date) -> date:
+    n = 0
+    while (due := billing_date(anchor, interval, n)) < day:
+        n += 1
+    return due
+
+
+def is_billing_date(anchor: date, interval: Interval, day: date) -> bool:
+    return first_billing_date_on_or_after(anchor, interval, day) == day
