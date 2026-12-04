@@ -15,7 +15,7 @@ from tests.support.migrations import (
 
 TS = "2026-11-10T15:18:00.000Z"
 CATALOG_FILE = MIGRATIONS_DIR.parent / "catalog" / "catalog.json"
-SEED = 5
+SEED = 2
 BLANKS = ["", " ", "\t\n\r", "\u00a0", "\u2028\u3000\u205f"]
 UNTRIMMED = [
     "",
