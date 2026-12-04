@@ -209,7 +209,7 @@ export interface paths {
         head?: never;
         /**
          * Edit a subscription
-         * @description Changes the fields sent; `null` clears a nullable field. Price, status and archive change only through their own endpoints. `ends_on` is editable only while cancelled (otherwise 422 `invalid` on `/ends_on`). `trial_end_date` can't be cleared while the subscription is a trial (422 `invalid` on `/trial_end_date`).
+         * @description Changes the fields sent; `null` clears a nullable field. Price, status and archive change only through their own endpoints. `anchor_date`, `interval_count` and `interval_unit` change only while no payment is paid, skipped or failed, and `anchor_date` not before the first price-history entry. `ends_on` is editable only while cancelled, not before `cancelled_at`. `trial_end_date` can't be cleared while the subscription is a trial. Each of these is 422 `invalid` on its field.
          */
         patch: operations["updateSubscription"];
         trace?: never;
@@ -311,7 +311,7 @@ export interface paths {
         put?: never;
         /**
          * Record a price change
-         * @description Adds a price-history entry. `expected` payments due on or after `effective_from` take the new price; other payments never change. A second entry for the same date answers 409 `price-change-exists`.
+         * @description Adds a price-history entry. `expected` payments due on or after `effective_from` take the new price; other payments never change. `effective_from` before the anchor date is 422 `invalid`; a second entry for the same date answers 409 `price-change-exists`.
          */
         post: operations["createPriceChange"];
         delete?: never;
@@ -704,6 +704,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a subscription's payments (test mode only)
+         * @description **Test mode only; 404 otherwise.** Every payment of the subscription, by due date, then id.
+         */
+        get: operations["listPaymentsForTest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/clock": {
         parameters: {
             query?: never;
@@ -962,7 +982,7 @@ export interface components {
             name: components["schemas"]["ServiceName"];
             category: components["schemas"]["Category"];
             plan_name: components["schemas"]["PlanName"] | null;
-            /** @description Current price (the latest price-history entry). */
+            /** @description Current price, the price-history entry in force today, or the first one while the anchor date is ahead. */
             price_cents: components["schemas"]["Cents"];
             interval_count: components["schemas"]["IntervalCount"];
             interval_unit: components["schemas"]["IntervalUnit"];
@@ -992,7 +1012,7 @@ export interface components {
             archived_at: components["schemas"]["Timestamp"] | null;
             /** @description Date it was last unarchived, or null. */
             unarchived_on: components["schemas"]["Date"] | null;
-            /** @description Next billing date on or after today, or null when it won't be charged again. */
+            /** @description First billing date on or after today; null while paused or archived, or when a cancelled subscription has none left before `ends_on`. */
             next_renewal_date: components["schemas"]["Date"] | null;
             /** @description Exact monthly equivalent of the current price, rounded once. */
             monthly_equivalent_cents: components["schemas"]["Cents"];
@@ -1050,7 +1070,7 @@ export interface components {
             interval_unit?: components["schemas"]["IntervalUnit"];
             anchor_date?: components["schemas"]["Date"];
             trial_end_date?: components["schemas"]["Date"] | null;
-            /** @description Only while cancelled. */
+            /** @description Only while cancelled; not before `cancelled_at`. */
             ends_on?: components["schemas"]["Date"];
             payment_method?: components["schemas"]["PaymentMethodLabel"] | null;
             auto_confirm?: boolean;
@@ -1066,9 +1086,9 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "paused" | "cancelled";
-            /** @description Pause or cancellation date; defaults to today. Not allowed with `active` (422 `invalid`). */
+            /** @description Pause or cancellation date, not after today; defaults to today. Not allowed with `active` (422 `invalid`). */
             date?: components["schemas"]["Date"];
-            /** @description Last day of access; only with `cancelled`. Defaults to the next billing date after the cancellation date. */
+            /** @description Last day of access, not before the cancellation date; only with `cancelled` (422 `invalid` otherwise). Defaults to the next billing date after the cancellation date. */
             ends_on?: components["schemas"]["Date"];
         };
         PriceChange: {
@@ -1083,6 +1103,7 @@ export interface components {
         };
         PriceChangeCreate: {
             price_cents: components["schemas"]["Cents"];
+            /** @description Not before the subscription's anchor date. */
             effective_from: components["schemas"]["Date"];
         };
         Payment: {
@@ -2493,6 +2514,31 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listPaymentsForTest: {
+        parameters: {
+            query: {
+                subscription_id: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subscription's payments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     setClock: {
