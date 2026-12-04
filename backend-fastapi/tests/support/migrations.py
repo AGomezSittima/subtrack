@@ -37,11 +37,10 @@ def apply_migrations(
     *,
     after: int = 0,
     up_to: int | None = None,
-    foreign_keys: bool = False,
 ) -> None:
     (enabled,) = connection.execute("PRAGMA foreign_keys").fetchone()
     # Flyway's sqlite-jdbc connection leaves foreign keys off.
-    connection.execute(f"PRAGMA foreign_keys = {'ON' if foreign_keys else 'OFF'}")
+    connection.execute("PRAGMA foreign_keys = OFF")
     try:
         for path in migration_files(directory, after=after, up_to=up_to):
             script = path.read_text(encoding="utf-8")
