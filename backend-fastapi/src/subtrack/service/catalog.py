@@ -1,20 +1,13 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
 
 from subtrack.clock.clock import Clock
 from subtrack.persistence.models import CatalogServiceRow
 from subtrack.persistence.types import StoredPlan
 from subtrack.repository.transaction import Transaction
 from subtrack.service.errors import BuiltinNotDeletableError, InvalidFieldsError, NotFoundError
-
-
-class Unset(Enum):
-    UNSET = "unset"
-
-
-UNSET = Unset.UNSET
+from subtrack.service.unset import UNSET, Unset
 
 
 @dataclass(frozen=True)

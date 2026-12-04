@@ -1,36 +1,28 @@
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Response, status
 from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from subtrack.api.dependencies import catalog_service
-from subtrack.api.parameters import INT64_MAX, QueryParameters, path_id
-from subtrack.api.types import ApiTimestamp, TrimmedText
+from subtrack.api.parameters import QueryParameters, path_id
+from subtrack.api.types import (
+    ApiTimestamp,
+    Category,
+    Cents,
+    IntervalCount,
+    IntervalUnit,
+    PlanName,
+    ServiceName,
+)
 from subtrack.persistence.types import StoredPlan
 from subtrack.service.catalog import (
-    UNSET,
     CatalogChanges,
     CatalogEntry,
     CatalogService,
     NewCatalogEntry,
 )
+from subtrack.service.unset import UNSET
 
-type Category = Literal[
-    "music",
-    "video",
-    "vpn",
-    "cloud",
-    "ai",
-    "software",
-    "domains",
-    "gaming",
-    "news",
-    "education",
-    "other",
-]
-type IntervalUnit = Literal["day", "week", "month", "year"]
-type ServiceName = Annotated[TrimmedText, Field(max_length=200)]
-type PlanName = Annotated[TrimmedText, Field(max_length=200)]
 type Domain = Annotated[
     str,
     Field(
@@ -38,8 +30,6 @@ type Domain = Annotated[
         pattern=r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$",
     ),
 ]
-type Cents = Annotated[int, Field(ge=0, le=INT64_MAX)]
-type IntervalCount = Annotated[int, Field(ge=1, le=366)]
 type PlanList = Annotated[list[CatalogPlanInput], Field(max_length=50)]
 
 _REQUEST = ConfigDict(extra="forbid", strict=True, frozen=True)

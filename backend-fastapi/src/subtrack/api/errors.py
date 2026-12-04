@@ -20,7 +20,13 @@ from subtrack.api.problems import (
     problem_response,
 )
 from subtrack.api.types import FORMAT_ERROR
-from subtrack.service.errors import BuiltinNotDeletableError, InvalidFieldsError, NotFoundError
+from subtrack.service.errors import (
+    BuiltinNotDeletableError,
+    InvalidFieldsError,
+    InvalidStatusTransitionError,
+    NotFoundError,
+    PriceChangeExistsError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +67,8 @@ def install_error_handlers(app: FastAPI) -> None:
     _register(app, NotFoundError, _not_found)
     _register(app, BuiltinNotDeletableError, _builtin_not_deletable)
     _register(app, InvalidFieldsError, _invalid_fields)
+    _register(app, InvalidStatusTransitionError, _invalid_status_transition)
+    _register(app, PriceChangeExistsError, _price_change_exists)
     _register(app, HTTPException, _http)
     _register(app, RequestValidationError, _validation)
     _register(app, Exception, _unexpected)
@@ -87,6 +95,14 @@ def _not_found(_: Request, __: NotFoundError) -> JSONResponse:
 
 def _builtin_not_deletable(_: Request, __: BuiltinNotDeletableError) -> JSONResponse:
     return problem_response(ProblemType.BUILTIN_SERVICE_NOT_DELETABLE)
+
+
+def _invalid_status_transition(_: Request, __: InvalidStatusTransitionError) -> JSONResponse:
+    return problem_response(ProblemType.INVALID_STATUS_TRANSITION)
+
+
+def _price_change_exists(_: Request, __: PriceChangeExistsError) -> JSONResponse:
+    return problem_response(ProblemType.PRICE_CHANGE_EXISTS)
 
 
 def _invalid_fields(_: Request, exc: InvalidFieldsError) -> JSONResponse:
