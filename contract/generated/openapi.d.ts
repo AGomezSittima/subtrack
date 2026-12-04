@@ -778,6 +778,12 @@ export interface components {
          */
         Cents: number;
         /**
+         * Format: int64
+         * @description Amount in integer euro cents that the API accepts, at most 1,000,000.00 €.
+         * @example 1199
+         */
+        InputCents: number;
+        /**
          * Format: date
          * @description Calendar date, `YYYY-MM-DD`.
          * @example 2026-12-01
@@ -940,7 +946,7 @@ export interface components {
         CatalogPlanInput: {
             plan: components["schemas"]["PlanName"];
             /** @description Omitted or null for no price. */
-            price_cents?: components["schemas"]["Cents"] | null;
+            price_cents?: components["schemas"]["InputCents"] | null;
             interval_count: components["schemas"]["IntervalCount"];
             interval_unit: components["schemas"]["IntervalUnit"];
         };
@@ -1033,7 +1039,7 @@ export interface components {
             name: components["schemas"]["ServiceName"];
             category: components["schemas"]["Category"];
             plan_name?: components["schemas"]["PlanName"] | null;
-            price_cents: components["schemas"]["Cents"];
+            price_cents: components["schemas"]["InputCents"];
             interval_count: components["schemas"]["IntervalCount"];
             interval_unit: components["schemas"]["IntervalUnit"];
             anchor_date: components["schemas"]["Date"];
@@ -1102,7 +1108,7 @@ export interface components {
             items: components["schemas"]["PriceChange"][];
         };
         PriceChangeCreate: {
-            price_cents: components["schemas"]["Cents"];
+            price_cents: components["schemas"]["InputCents"];
             /** @description Not before the subscription's anchor date. */
             effective_from: components["schemas"]["Date"];
         };
@@ -1130,22 +1136,22 @@ export interface components {
         ManualPaymentCreate: {
             /** @description An unknown subscription answers 404. */
             subscription_id: components["schemas"]["Id"];
-            paid_cents: components["schemas"]["Cents"];
+            paid_cents: components["schemas"]["InputCents"];
             paid_date: components["schemas"]["Date"];
             note?: components["schemas"]["Note"] | null;
         };
         /** @description The fields to change; at least one. */
         PaymentUpdate: {
-            expected_cents?: components["schemas"]["Cents"];
+            expected_cents?: components["schemas"]["InputCents"];
             /** @description Only on a paid payment. */
-            paid_cents?: components["schemas"]["Cents"];
+            paid_cents?: components["schemas"]["InputCents"];
             /** @description Only on a paid payment. */
             paid_date?: components["schemas"]["Date"];
             note?: components["schemas"]["Note"] | null;
         };
         PaymentConfirm: {
             /** @description Defaults to `expected_cents`. */
-            paid_cents?: components["schemas"]["Cents"];
+            paid_cents?: components["schemas"]["InputCents"];
             /** @description Defaults to the due date. */
             paid_date?: components["schemas"]["Date"];
             note?: components["schemas"]["Note"] | null;
@@ -1295,7 +1301,7 @@ export interface components {
             name: components["schemas"]["ServiceName"];
             category: components["schemas"]["Category"];
             plan_name: components["schemas"]["PlanName"] | null;
-            price_cents: components["schemas"]["Cents"];
+            price_cents: components["schemas"]["InputCents"];
             interval_count: components["schemas"]["IntervalCount"];
             interval_unit: components["schemas"]["IntervalUnit"];
             anchor_date: components["schemas"]["Date"];
@@ -1320,7 +1326,7 @@ export interface components {
         ExportPriceChange: {
             id: components["schemas"]["Id"];
             subscription_id: components["schemas"]["Id"];
-            price_cents: components["schemas"]["Cents"];
+            price_cents: components["schemas"]["InputCents"];
             effective_from: components["schemas"]["Date"];
             created_at: components["schemas"]["Timestamp"];
         };
@@ -1328,8 +1334,8 @@ export interface components {
             id: components["schemas"]["Id"];
             subscription_id: components["schemas"]["Id"];
             due_date: components["schemas"]["Date"];
-            expected_cents: components["schemas"]["Cents"];
-            paid_cents: components["schemas"]["Cents"] | null;
+            expected_cents: components["schemas"]["InputCents"];
+            paid_cents: components["schemas"]["InputCents"] | null;
             paid_date: components["schemas"]["Date"] | null;
             status: components["schemas"]["PaymentStatus"];
             source: components["schemas"]["PaymentSource"];
