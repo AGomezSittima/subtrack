@@ -1,5 +1,5 @@
 import logging
-from datetime import UTC, date, tzinfo
+from datetime import UTC, date, datetime, tzinfo
 from threading import Lock
 
 from subtrack.clock.clock import Clock
@@ -24,7 +24,10 @@ class HomeZone:
             return self._zone
 
     def today(self) -> date:
-        return self._clock.now().astimezone(self.zone()).date()
+        return self.date_of(self._clock.now())
+
+    def date_of(self, instant: datetime) -> date:
+        return instant.astimezone(self.zone()).date()
 
     def set(self, name: str | None) -> None:
         zone = UTC if name is None else load_zone(name)
