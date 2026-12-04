@@ -43,7 +43,7 @@ final class SubscriptionCreateRequest implements TrialRequest {
 
   @JsonProperty
   @JsonSetter(nulls = Nulls.FAIL)
-  @NotNull @Min(0) @Max(Long.MAX_VALUE) private @Nullable BigInteger priceCents;
+  @NotNull @Min(0) @Max(InputCents.MAX) private @Nullable BigInteger priceCents;
 
   @JsonProperty
   @JsonSetter(nulls = Nulls.FAIL)

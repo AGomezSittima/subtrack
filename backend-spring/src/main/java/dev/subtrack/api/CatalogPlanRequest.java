@@ -23,7 +23,7 @@ final class CatalogPlanRequest {
   private @Nullable String plan;
 
   @JsonProperty
-  @Min(0) @Max(Long.MAX_VALUE) private @Nullable BigInteger priceCents;
+  @Min(0) @Max(InputCents.MAX) private @Nullable BigInteger priceCents;
 
   @JsonProperty
   @JsonSetter(nulls = Nulls.FAIL)
