@@ -179,6 +179,7 @@ These rules are the shared core of both backends. Each one becomes a test case t
 - **BR-5** Yearly equivalent = monthly equivalent × 12.
 - **BR-22** Derived values (monthly and yearly equivalents, and their totals) are computed exactly and rounded once, half-up to the cent, only at the end. A derived value is never computed from another rounded value: the yearly equivalent is the exact monthly × 12, rounded once.
 - **BR-25** Sums of prices and recorded payments (spend per month, total paid) are whole cents and are never rounded.
+- **BR-30** An amount the user enters or imports (a price, a price change, a payment amount) is at most 1,000,000.00 €, so every derived value and sum stays exact.
 - **BR-26** When parts must add up to a shown total (category breakdown, charts), parts are allocated by largest remainder: round every part down, then give the leftover cents one by one to the parts with the largest remainders. Example: three weekly plans at 2.99 € are 12.9567 € each; the total is 38.87 € and the parts show 12.96 €, 12.96 € and 12.95 €. Before allocating, parts are always put in a fixed order: categories by key, subscriptions by id. When two remainders are equal, the earlier part gets its cent first.
 
 | Price | Interval | Monthly equivalent |
@@ -269,6 +270,7 @@ These rules are the shared core of both backends. Each one becomes a test case t
 | 2026-12-05 | Current price | The price in force today, so a future price change shows from its date (FR-4, FR-6) |
 | 2026-12-05 | Changing anchor date or interval | Only before any payment is settled; the expected payments follow the new schedule (FR-1, BR-29) |
 | 2026-12-05 | Pause and cancellation dates | Not after today; ends on not before the cancellation date (FR-3) |
+| 2026-12-05 | Largest amount | 1,000,000.00 € for any entered or imported amount (BR-30) |
 
 **Open questions**
 

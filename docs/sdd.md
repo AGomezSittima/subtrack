@@ -307,7 +307,7 @@ Both backends write the same ISO text (NFR-9); neither relies on driver defaults
 
 ## API contract
 
-REST + JSON under `/api/v1`, written first in `contract/openapi.yaml`. Both backends implement it exactly; the frontend only knows the contract. Money is integer cents, dates are `YYYY-MM-DD`. Errors use RFC 9457 problem JSON (`type`, `title`, `status`, `detail`, plus `errors[]` for validation).
+REST + JSON under `/api/v1`, written first in `contract/openapi.yaml`. Both backends implement it exactly; the frontend only knows the contract. Money is integer cents, dates are `YYYY-MM-DD`. Amounts the API accepts are `InputCents`, at most 100,000,000 (BR-30, [ADR 0015](adr/0015-ceiling-on-entered-amounts.md)), so derived values and sums never overflow a 64-bit integer; responses use `Cents`. Errors use RFC 9457 problem JSON (`type`, `title`, `status`, `detail`, plus `errors[]` for validation).
 
 | Method | Path | Purpose |
 | --- | --- | --- |

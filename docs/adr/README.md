@@ -36,5 +36,6 @@ Accepted records are not rewritten. To change a decision, write a new ADR that s
 | [0012](0012-migrations-squashable-until-first-release.md) | Migrations are squashable until the first release | Accepted |
 | [0013](0013-current-price-in-force-today.md) | The current price is the one in force today, computed on read | Accepted |
 | [0014](0014-schedule-edits-before-settlement.md) | Anchor date and interval change only before a payment is settled | Accepted |
+| [0015](0015-ceiling-on-entered-amounts.md) | A ceiling on entered amounts | Accepted |
 
 0001 to 0004 record decisions taken on 2026-11-10, when the SRS and SDD were written, before this log existed.
