@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 final class PathIds {
 
@@ -12,24 +13,30 @@ final class PathIds {
 
   private PathIds() {}
 
+  record IdIssue(IssueCode code, @Nullable Map<String, Object> params) {}
+
   static long parse(String text) {
+    IdIssue issue = issue(text);
+    if (issue != null) {
+      throw new ProblemException(
+          ProblemType.VALIDATION_ERROR,
+          null,
+          List.of(new ValidationIssue("path", "/id", issue.code(), issue.params())));
+    }
+    return Long.parseLong(text);
+  }
+
+  static @Nullable IdIssue issue(String text) {
     if (!INTEGER.matcher(text).matches()) {
-      throw invalid(IssueCode.TYPE, null);
+      return new IdIssue(IssueCode.TYPE, null);
     }
     BigInteger value = new BigInteger(text);
     if (value.signum() <= 0) {
-      throw invalid(IssueCode.MINIMUM, Map.of("minimum", 1L));
+      return new IdIssue(IssueCode.MINIMUM, Map.of("minimum", 1L));
     }
     if (value.compareTo(INT64_MAX) > 0) {
-      throw invalid(IssueCode.MAXIMUM, Map.of("maximum", Long.MAX_VALUE));
+      return new IdIssue(IssueCode.MAXIMUM, Map.of("maximum", Long.MAX_VALUE));
     }
-    return value.longValueExact();
-  }
-
-  private static ProblemException invalid(IssueCode code, Map<String, Object> params) {
-    return new ProblemException(
-        ProblemType.VALIDATION_ERROR,
-        null,
-        List.of(new ValidationIssue("path", "/id", code, params)));
+    return null;
   }
 }

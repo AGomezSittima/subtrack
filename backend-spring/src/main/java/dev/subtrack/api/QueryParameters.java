@@ -35,6 +35,29 @@ final class QueryParameters {
     };
   }
 
+  @Nullable String choice(String name, @Nullable String value, CodeSet allowed) {
+    if (value != null && !allowed.contains(value)) {
+      issue(name, IssueCode.ENUM, null);
+      return null;
+    }
+    return value;
+  }
+
+  @Nullable Long identifier(String name, @Nullable String value, boolean required) {
+    if (value == null) {
+      if (required) {
+        issue(name, IssueCode.REQUIRED, null);
+      }
+      return null;
+    }
+    PathIds.IdIssue invalid = PathIds.issue(value);
+    if (invalid != null) {
+      issue(name, invalid.code(), invalid.params());
+      return null;
+    }
+    return Long.parseLong(value);
+  }
+
   void check() {
     if (!issues.isEmpty()) {
       throw new ProblemException(ProblemType.VALIDATION_ERROR, null, issues);
