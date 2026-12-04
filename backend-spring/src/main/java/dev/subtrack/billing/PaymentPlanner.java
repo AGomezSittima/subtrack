@@ -91,7 +91,8 @@ public final class PaymentPlanner {
     LocalDate archivedOn = subscription.archivedOn();
     return (status == SubscriptionStatus.PAUSED && pausedAt != null && due.isAfter(pausedAt))
         || (status == SubscriptionStatus.CANCELLED && endsOn != null && !due.isBefore(endsOn))
-        || (archivedOn != null && due.isAfter(archivedOn));
+        || (archivedOn != null && due.isAfter(archivedOn))
+        || !BillingDates.isBillingDate(subscription.anchorDate(), subscription.interval(), due);
   }
 
   private static Payment repriced(Payment payment, List<PriceChange> priceHistory) {

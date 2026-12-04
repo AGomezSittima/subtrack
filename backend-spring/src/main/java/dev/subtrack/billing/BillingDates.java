@@ -39,4 +39,18 @@ public final class BillingDates {
       }
     }
   }
+
+  public static LocalDate firstBillingDateOnOrAfter(
+      LocalDate anchor, Interval interval, LocalDate day) {
+    for (int n = 0; ; n++) {
+      LocalDate due = billingDate(anchor, interval, n);
+      if (!due.isBefore(day)) {
+        return due;
+      }
+    }
+  }
+
+  public static boolean isBillingDate(LocalDate anchor, Interval interval, LocalDate day) {
+    return firstBillingDateOnOrAfter(anchor, interval, day).equals(day);
+  }
 }
