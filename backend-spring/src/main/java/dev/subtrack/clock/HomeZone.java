@@ -3,6 +3,7 @@ package dev.subtrack.clock;
 import dev.subtrack.repository.SettingKey;
 import dev.subtrack.repository.SettingRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -35,7 +36,11 @@ public class HomeZone {
   }
 
   public LocalDate today() {
-    return LocalDate.ofInstant(clock.instant(), zone.get());
+    return dateOf(clock.instant());
+  }
+
+  public LocalDate dateOf(Instant instant) {
+    return LocalDate.ofInstant(instant, zone.get());
   }
 
   public void set(@Nullable String name) {

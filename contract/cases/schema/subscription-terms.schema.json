@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "subscription-terms.schema.json",
+  "title": "Subscription terms: current price, next renewal date and default end of access",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "description", "rules", "cases"],
+  "properties": {
+    "$schema": {
+      "const": "./schema/subscription-terms.schema.json"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rules": {
+      "description": "The rules this file covers. Each one appears in at least one case.",
+      "const": ["BR-1", "BR-2", "BR-8", "BR-10", "BR-27"]
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rules", "description", "input", "expected"],
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/caseId"
+          },
+          "rules": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "common.schema.json#/$defs/ruleId"
+                },
+                {
+                  "enum": ["BR-1", "BR-2", "BR-8", "BR-10", "BR-27"]
+                }
+              ]
+            }
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["today", "subscription", "price_history"],
+            "properties": {
+              "today": {
+                "$ref": "common.schema.json#/$defs/date"
+              },
+              "subscription": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["anchor_date", "interval", "status", "archived"],
+                "properties": {
+                  "anchor_date": {
+                    "$ref": "common.schema.json#/$defs/date"
+                  },
+                  "interval": {
+                    "$ref": "common.schema.json#/$defs/interval"
+                  },
+                  "status": {
+                    "enum": ["trial", "active", "paused", "cancelled"]
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  },
+                  "ends_on": {
+                    "$ref": "common.schema.json#/$defs/date"
+                  }
+                },
+                "if": {
+                  "required": ["status"],
+                  "properties": {
+                    "status": {
+                      "const": "cancelled"
+                    }
+                  }
+                },
+                "then": {
+                  "required": ["ends_on"],
+                  "properties": {
+                    "ends_on": true
+                  }
+                }
+              },
+              "price_history": {
+                "description": "The first entry is in force on the anchor date.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["price_cents", "effective_from"],
+                  "properties": {
+                    "price_cents": {
+                      "$ref": "common.schema.json#/$defs/cents"
+                    },
+                    "effective_from": {
+                      "$ref": "common.schema.json#/$defs/date"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "expected": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["price_cents", "next_renewal_date", "default_ends_on"],
+            "properties": {
+              "price_cents": {
+                "$ref": "common.schema.json#/$defs/cents"
+              },
+              "next_renewal_date": {
+                "description": "Null when it won't be charged again.",
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "default_ends_on": {
+                "description": "The first billing date after today: the end of access when cancelling today.",
+                "$ref": "common.schema.json#/$defs/date"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -377,6 +377,18 @@ const createIssues: [string, object, ValidationIssue[]][] = [
     ],
   ],
   [
+    "a plan price above 1,000,000.00 €",
+    { ...valid, plans: [{ ...plan, price_cents: 100_000_001 }] },
+    [
+      {
+        location: "body",
+        pointer: "/plans/0/price_cents",
+        code: "maximum",
+        params: { maximum: 100_000_000 },
+      },
+    ],
+  ],
+  [
     "a plan without a name, a negative price, a zero count and an unknown unit",
     {
       ...valid,

@@ -50,12 +50,12 @@ IDs (FR-x) are meant to be referenced from tests and commits in both backends.
 
 ### Subscriptions
 
-- **FR-1** Create, edit and delete a subscription: name, category, plan name, price, billing interval (count + unit: day, week, month, year), anchor date, optional trial end date, payment method label, website, cancel URL, notes.
+- **FR-1** Create, edit and delete a subscription: name, category, plan name, price, billing interval (count + unit: day, week, month, year), anchor date, optional trial end date, payment method label, website, cancel URL, notes. The anchor date and billing interval can be changed only while the subscription has no paid, skipped or failed payment (BR-29).
 - **FR-2** Pick the service from the catalogue to prefill name, category, website, logo and plan (name, interval, and price when the plan has one); free text is always allowed. The catalogue is only a template for new subscriptions: changing it never changes existing ones.
-- **FR-3** Change status: trial, active, paused, cancelled. Cancelling records the cancellation date and an access end date (ends on), which can be a year or more later (e.g. a yearly Proton plan cancelled early); the subscription shows "Ends on \<date>" until then. Paused subscriptions generate no payments or renewal reminders while paused.
-- **FR-4** Show the next renewal date and the monthly-equivalent cost for each subscription.
+- **FR-3** Change status: trial, active, paused, cancelled. Cancelling records the cancellation date and an access end date (ends on), which can be a year or more later (e.g. a yearly Proton plan cancelled early); the subscription shows "Ends on \<date>" until then. Paused subscriptions generate no payments or renewal reminders while paused. A pause or cancellation date can't be after today, and ends on can't be before the cancellation date.
+- **FR-4** Show the next renewal date and the monthly-equivalent cost for each subscription. The current price is the one in force today, or the first price while the anchor date is still ahead. The next renewal date is the first billing date on or after today; a paused or archived subscription has none, and a cancelled one has one only before its ends on.
 - **FR-5** List subscriptions with filter (status, category) and sort (next renewal, cost, name).
-- **FR-27** When a new subscription's anchor date is in the past, the user can choose to backfill: every past billing date is recorded as paid at the price in force, so history and statistics start complete.
+- **FR-27** When a new subscription's anchor date is in the past, the user can choose to backfill: every past billing date is recorded as paid at the price in force, so history and statistics start complete. A backfill reaches back at most 10 years (BR-31).
 - **FR-28** Archive a subscription: it disappears from lists, totals and reminders, but its payments stay in spending history. Archiving also stops payment generation and auto-confirm and removes its future expected payments; unarchiving generates payments again from that day on (BR-27). Archived subscriptions can be listed and restored.
 - **FR-29** Deleting a subscription first shows a warning with how many payments and how much past spend will disappear from history, and offers to archive instead.
 - **FR-46** When the payment method label or the notes look like sensitive data (a full card number or an IBAN), the form shows a warning recommending a short label such as "Visa ··4417". The warning does not block saving.
@@ -71,7 +71,7 @@ IDs (FR-x) are meant to be referenced from tests and commits in both backends.
 
 ### Price history
 
-- **FR-6** Changing the price asks for an effective date and stores a price-history entry instead of overwriting.
+- **FR-6** Changing the price asks for an effective date and stores a price-history entry instead of overwriting. The effective date can't be before the anchor date.
 - **FR-7** Expected payments due on or after the effective date use the new price.
 
 ### Payments
@@ -179,6 +179,7 @@ These rules are the shared core of both backends. Each one becomes a test case t
 - **BR-5** Yearly equivalent = monthly equivalent × 12.
 - **BR-22** Derived values (monthly and yearly equivalents, and their totals) are computed exactly and rounded once, half-up to the cent, only at the end. A derived value is never computed from another rounded value: the yearly equivalent is the exact monthly × 12, rounded once.
 - **BR-25** Sums of prices and recorded payments (spend per month, total paid) are whole cents and are never rounded.
+- **BR-30** An amount the user enters or imports (a price, a price change, a payment amount) is at most 1,000,000.00 €, so every derived value and sum stays exact.
 - **BR-26** When parts must add up to a shown total (category breakdown, charts), parts are allocated by largest remainder: round every part down, then give the leftover cents one by one to the parts with the largest remainders. Example: three weekly plans at 2.99 € are 12.9567 € each; the total is 38.87 € and the parts show 12.96 €, 12.96 € and 12.95 €. Before allocating, parts are always put in a fixed order: categories by key, subscriptions by id. When two remainders are equal, the earlier part gets its cent first.
 
 | Price | Interval | Monthly equivalent |
@@ -199,6 +200,8 @@ These rules are the shared core of both backends. Each one becomes a test case t
 - **BR-12** A trial subscription becomes active on the run after trial\_end\_date, unless cancelled first.
 - **BR-27** Archiving stops payment generation, reminders and auto-confirm for the subscription, and deletes its scheduled payments still `expected` with due\_date after the archive date. Past payments are kept. Unarchiving generates only billing dates on or after the unarchive date, like resuming (BR-10).
 - **BR-28** A subscription with status trial must have a trial end date. It is required when a trial is created and can't be cleared while the subscription is a trial.
+- **BR-29** The anchor date and billing interval can change only while the subscription has no paid, skipped or failed payment. A change replaces its scheduled payments still `expected`: those whose due date is no longer a billing date are deleted, and the new billing dates are generated as for a new subscription (BR-6). The anchor date can't move before the first price-history entry.
+- **BR-31** A backfill is allowed only when the anchor date is at most 10 years before the day the subscription is added (the same day 10 years earlier, or the 28th of February for the 29th). An older anchor date is still valid without a backfill.
 
 ### Reminders
 
@@ -265,6 +268,11 @@ These rules are the shared core of both backends. Each one becomes a test case t
 | 2026-11-23 | Following the device; empty text | An unset display time zone follows the device; an empty or blank optional text field is stored as no value (FR-1, FR-54) |
 | 2026-11-23 | Turning reminders off | A per-subscription on/off switch, separate from the lead time, replaces the -1 value; the global lead times can't be turned off (FR-15, BR-13, BR-14) |
 | 2026-11-23 | Spaces around text | Text is never empty and never starts or ends with a space, tab or line break; the app trims what is typed, and values sent otherwise are rejected, never changed (FR-1, FR-26, FR-47, FR-48) |
+| 2026-12-05 | Current price | The price in force today, so a future price change shows from its date (FR-4, FR-6) |
+| 2026-12-05 | Changing anchor date or interval | Only before any payment is settled; the expected payments follow the new schedule (FR-1, BR-29) |
+| 2026-12-05 | Pause and cancellation dates | Not after today; ends on not before the cancellation date (FR-3) |
+| 2026-12-05 | Largest amount | 1,000,000.00 € for any entered or imported amount (BR-30) |
+| 2026-12-05 | Backfill window | At most 10 years before the day the subscription is added (FR-27, BR-31) |
 
 **Open questions**
 

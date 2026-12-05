@@ -1,0 +1,409 @@
+{
+  "$schema": "./schema/subscription-terms.schema.json",
+  "description": "What a subscription shows today: its current price (the price-history entry in force today, or the first one while the anchor is ahead), its next renewal date, and the end of access that cancelling today would default to.",
+  "rules": ["BR-1", "BR-2", "BR-8", "BR-10", "BR-27"],
+  "cases": [
+    {
+      "id": "next-renewal-clamps-to-the-end-of-the-month",
+      "rules": ["BR-1", "BR-2", "BR-10"],
+      "description": "Anchored on the 31st: the next billing date after 2026-11-15 is clamped to 2026-11-30, which is also the default end of access when cancelling today.",
+      "input": {
+        "today": "2026-11-15",
+        "subscription": {
+          "anchor_date": "2026-01-31",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-01-31"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-11-30",
+        "default_ends_on": "2026-11-30"
+      }
+    },
+    {
+      "id": "billing-date-today-is-the-next-renewal",
+      "rules": ["BR-1", "BR-10"],
+      "description": "Today is a billing date, so it is the next renewal. Cancelling today keeps access until the following billing date.",
+      "input": {
+        "today": "2026-11-10",
+        "subscription": {
+          "anchor_date": "2026-01-10",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-01-10"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-11-10",
+        "default_ends_on": "2026-12-10"
+      }
+    },
+    {
+      "id": "weekly-next-renewal",
+      "rules": ["BR-1"],
+      "description": "A weekly plan renews on the next date that is a whole number of weeks from the anchor.",
+      "input": {
+        "today": "2026-11-20",
+        "subscription": {
+          "anchor_date": "2026-11-10",
+          "interval": {
+            "count": 1,
+            "unit": "week"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 299,
+            "effective_from": "2026-11-10"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 299,
+        "next_renewal_date": "2026-11-24",
+        "default_ends_on": "2026-11-24"
+      }
+    },
+    {
+      "id": "future-anchor-shows-its-first-price",
+      "rules": ["BR-1", "BR-8"],
+      "description": "The anchor is still ahead, so no price is in force yet: the current price is the first one, and the anchor is the next renewal.",
+      "input": {
+        "today": "2026-11-21",
+        "subscription": {
+          "anchor_date": "2026-12-20",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 999,
+            "effective_from": "2026-12-20"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 999,
+        "next_renewal_date": "2026-12-20",
+        "default_ends_on": "2026-12-20"
+      }
+    },
+    {
+      "id": "future-price-change-is-not-current-yet",
+      "rules": ["BR-8"],
+      "description": "A price change takes effect on 2026-12-01. Until then the current price is the old one.",
+      "input": {
+        "today": "2026-11-30",
+        "subscription": {
+          "anchor_date": "2026-01-10",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-01-10"
+          },
+          {
+            "price_cents": 1499,
+            "effective_from": "2026-12-01"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-12-10",
+        "default_ends_on": "2026-12-10"
+      }
+    },
+    {
+      "id": "price-change-effective-today-is-current",
+      "rules": ["BR-8"],
+      "description": "The price change takes effect today, so it is the current price.",
+      "input": {
+        "today": "2026-12-01",
+        "subscription": {
+          "anchor_date": "2026-01-10",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-01-10"
+          },
+          {
+            "price_cents": 1499,
+            "effective_from": "2026-12-01"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1499,
+        "next_renewal_date": "2026-12-10",
+        "default_ends_on": "2026-12-10"
+      }
+    },
+    {
+      "id": "trial-renews-on-its-billing-dates",
+      "rules": ["BR-1"],
+      "description": "A trial has billing dates like an active subscription.",
+      "input": {
+        "today": "2026-11-21",
+        "subscription": {
+          "anchor_date": "2026-11-01",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "trial",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-11-01"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-12-01",
+        "default_ends_on": "2026-12-01"
+      }
+    },
+    {
+      "id": "paused-has-no-next-renewal",
+      "rules": ["BR-10"],
+      "description": "A paused subscription generates no payments, so it has no next renewal.",
+      "input": {
+        "today": "2026-11-21",
+        "subscription": {
+          "anchor_date": "2026-01-10",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "paused",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-01-10"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": null,
+        "default_ends_on": "2026-12-10"
+      }
+    },
+    {
+      "id": "cancelled-renews-until-ends-on",
+      "rules": ["BR-10"],
+      "description": "Cancelled with access until 2027-01-15: the December billing date comes before it, so it is the next renewal.",
+      "input": {
+        "today": "2026-11-21",
+        "subscription": {
+          "anchor_date": "2026-01-10",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "cancelled",
+          "archived": false,
+          "ends_on": "2027-01-15"
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-01-10"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-12-10",
+        "default_ends_on": "2026-12-10"
+      }
+    },
+    {
+      "id": "cancelled-with-no-billing-date-before-ends-on-has-none",
+      "rules": ["BR-10"],
+      "description": "Cancelled with access until the next billing date: nothing is charged again.",
+      "input": {
+        "today": "2026-11-21",
+        "subscription": {
+          "anchor_date": "2026-01-10",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "cancelled",
+          "archived": false,
+          "ends_on": "2026-12-10"
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-01-10"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": null,
+        "default_ends_on": "2026-12-10"
+      }
+    },
+    {
+      "id": "archived-has-no-next-renewal",
+      "rules": ["BR-27"],
+      "description": "An archived subscription generates no payments, whatever its status.",
+      "input": {
+        "today": "2026-11-21",
+        "subscription": {
+          "anchor_date": "2026-01-10",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "archived": true
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-01-10"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": null,
+        "default_ends_on": "2026-12-10"
+      }
+    },
+    {
+      "id": "an-anchor-centuries-ago-keeps-its-day",
+      "rules": ["BR-1", "BR-2", "BR-10"],
+      "description": "Anchored on 0001-01-31: the next billing date after 2026-02-15 is still clamped to the end of February.",
+      "input": {
+        "today": "2026-02-15",
+        "subscription": {
+          "anchor_date": "0001-01-31",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "0001-01-31"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-02-28",
+        "default_ends_on": "2026-02-28"
+      }
+    },
+    {
+      "id": "every-three-days-since-year-one",
+      "rules": ["BR-1", "BR-10"],
+      "description": "Every 3 days from 0001-01-01: the next billing date on or after 2026-12-05 counts every day since the anchor.",
+      "input": {
+        "today": "2026-12-05",
+        "subscription": {
+          "anchor_date": "0001-01-01",
+          "interval": {
+            "count": 3,
+            "unit": "day"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "0001-01-01"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-12-07",
+        "default_ends_on": "2026-12-07"
+      }
+    },
+    {
+      "id": "every-two-years-from-a-leap-day",
+      "rules": ["BR-1", "BR-2", "BR-10"],
+      "description": "Every 2 years from 0004-02-29: 2026-02-28 has passed on 2026-03-01, so the next billing date is 2028-02-29.",
+      "input": {
+        "today": "2026-03-01",
+        "subscription": {
+          "anchor_date": "0004-02-29",
+          "interval": {
+            "count": 2,
+            "unit": "year"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "0004-02-29"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2028-02-29",
+        "default_ends_on": "2028-02-29"
+      }
+    }
+  ]
+}

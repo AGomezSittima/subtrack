@@ -309,7 +309,7 @@ paths:
       operationId: createSubscription
       tags: [subscriptions]
       summary: Create a subscription
-      description: "Creates a subscription and its first price-history entry, effective from the anchor date. With `backfill: true`, every billing date before today is recorded as paid at the price in force."
+      description: "Creates a subscription and its first price-history entry, effective from the anchor date. With `backfill: true`, every billing date before today is recorded as paid at the price in force; an anchor date more than 10 years before today is then 422 `invalid` on `/backfill`."
       requestBody:
         required: true
         content:
@@ -355,7 +355,7 @@ paths:
       operationId: updateSubscription
       tags: [subscriptions]
       summary: Edit a subscription
-      description: "Changes the fields sent; `null` clears a nullable field. Price, status and archive change only through their own endpoints. `ends_on` is editable only while cancelled (otherwise 422 `invalid` on `/ends_on`). `trial_end_date` can't be cleared while the subscription is a trial (422 `invalid` on `/trial_end_date`)."
+      description: "Changes the fields sent; `null` clears a nullable field. Price, status and archive change only through their own endpoints. `anchor_date`, `interval_count` and `interval_unit` change only while no payment is paid, skipped or failed, and `anchor_date` not before the first price-history entry. `ends_on` is editable only while cancelled, not before `cancelled_at`. `trial_end_date` can't be cleared while the subscription is a trial. Each of these is 422 `invalid` on its field."
       requestBody:
         required: true
         content:
@@ -504,7 +504,7 @@ paths:
       operationId: createPriceChange
       tags: [prices]
       summary: Record a price change
-      description: "Adds a price-history entry. `expected` payments due on or after `effective_from` take the new price; other payments never change. A second entry for the same date answers 409 `price-change-exists`."
+      description: "Adds a price-history entry. `expected` payments due on or after `effective_from` take the new price; other payments never change. `effective_from` before the anchor date is 422 `invalid`; a second entry for the same date answers 409 `price-change-exists`."
       requestBody:
         required: true
         content:
@@ -1009,6 +1009,32 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /admin/payments:
+    get:
+      operationId: listPaymentsForTest
+      tags: [admin]
+      summary: List a subscription's payments (test mode only)
+      description: "**Test mode only; 404 otherwise.** Every payment of the subscription, by due date, then id."
+      parameters:
+        - name: subscription_id
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "200":
+          description: The subscription's payments.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
   /admin/clock:
     post:
       operationId: setClock
@@ -1148,6 +1174,13 @@ components:
       type: integer
       format: int64
       minimum: 0
+      examples: [1199]
+    InputCents:
+      description: Amount in integer euro cents that the API accepts, at most 1,000,000.00 €.
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 100000000
       examples: [1199]
     Date:
       description: Calendar date, `YYYY-MM-DD`.
@@ -1460,7 +1493,7 @@ components:
         price_cents:
           description: Omitted or null for no price.
           anyOf:
-            - $ref: "#/components/schemas/Cents"
+            - $ref: "#/components/schemas/InputCents"
             - type: "null"
         interval_count:
           $ref: "#/components/schemas/IntervalCount"
@@ -1615,7 +1648,7 @@ components:
             - $ref: "#/components/schemas/PlanName"
             - type: "null"
         price_cents:
-          description: Current price (the latest price-history entry).
+          description: Current price, the price-history entry in force today, or the first one while the anchor date is ahead.
           $ref: "#/components/schemas/Cents"
         interval_count:
           $ref: "#/components/schemas/IntervalCount"
@@ -1688,7 +1721,7 @@ components:
             - $ref: "#/components/schemas/Date"
             - type: "null"
         next_renewal_date:
-          description: "Next billing date on or after today, or null when it won't be charged again."
+          description: "First billing date on or after today; null while paused or archived, or when a cancelled subscription has none left before `ends_on`."
           anyOf:
             - $ref: "#/components/schemas/Date"
             - type: "null"
@@ -1754,7 +1787,7 @@ components:
             - $ref: "#/components/schemas/PlanName"
             - type: "null"
         price_cents:
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         interval_count:
           $ref: "#/components/schemas/IntervalCount"
         interval_unit:
@@ -1798,7 +1831,7 @@ components:
             - $ref: "#/components/schemas/Note"
             - type: "null"
         backfill:
-          description: Record every billing date before today as paid at the price in force.
+          description: Record every billing date before today as paid at the price in force. Only for an anchor date at most 10 years before today.
           type: boolean
           default: false
     SubscriptionUpdate:
@@ -1830,7 +1863,7 @@ components:
             - $ref: "#/components/schemas/Date"
             - type: "null"
         ends_on:
-          description: Only while cancelled.
+          description: Only while cancelled; not before `cancelled_at`.
           $ref: "#/components/schemas/Date"
         payment_method:
           anyOf:
@@ -1866,10 +1899,10 @@ components:
           type: string
           enum: [active, paused, cancelled]
         date:
-          description: Pause or cancellation date; defaults to today. Not allowed with `active` (422 `invalid`).
+          description: Pause or cancellation date, not after today; defaults to today. Not allowed with `active` (422 `invalid`).
           $ref: "#/components/schemas/Date"
         ends_on:
-          description: "Last day of access; only with `cancelled`. Defaults to the next billing date after the cancellation date."
+          description: "Last day of access, not before the cancellation date; only with `cancelled` (422 `invalid` otherwise). Defaults to the next billing date after the cancellation date."
           $ref: "#/components/schemas/Date"
 
     PriceChange:
@@ -1902,8 +1935,9 @@ components:
       required: [price_cents, effective_from]
       properties:
         price_cents:
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         effective_from:
+          description: Not before the subscription's anchor date.
           $ref: "#/components/schemas/Date"
 
     Payment:
@@ -1975,7 +2009,7 @@ components:
           description: An unknown subscription answers 404.
           $ref: "#/components/schemas/Id"
         paid_cents:
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         paid_date:
           $ref: "#/components/schemas/Date"
         note:
@@ -1989,10 +2023,10 @@ components:
       minProperties: 1
       properties:
         expected_cents:
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         paid_cents:
           description: Only on a paid payment.
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         paid_date:
           description: Only on a paid payment.
           $ref: "#/components/schemas/Date"
@@ -2006,7 +2040,7 @@ components:
       properties:
         paid_cents:
           description: Defaults to `expected_cents`.
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         paid_date:
           description: Defaults to the due date.
           $ref: "#/components/schemas/Date"
@@ -2412,7 +2446,7 @@ components:
             - $ref: "#/components/schemas/PlanName"
             - type: "null"
         price_cents:
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         interval_count:
           $ref: "#/components/schemas/IntervalCount"
         interval_unit:
@@ -2487,7 +2521,7 @@ components:
         subscription_id:
           $ref: "#/components/schemas/Id"
         price_cents:
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         effective_from:
           $ref: "#/components/schemas/Date"
         created_at:
@@ -2515,10 +2549,10 @@ components:
         due_date:
           $ref: "#/components/schemas/Date"
         expected_cents:
-          $ref: "#/components/schemas/Cents"
+          $ref: "#/components/schemas/InputCents"
         paid_cents:
           anyOf:
-            - $ref: "#/components/schemas/Cents"
+            - $ref: "#/components/schemas/InputCents"
             - type: "null"
         paid_date:
           anyOf:

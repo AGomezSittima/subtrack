@@ -179,7 +179,7 @@ Every row belongs to the user once installed: built-ins can be edited and hidden
 | name | text |  |
 | category | text, CHECK in the category codes |  |
 | plan\_name | text, nullable |  |
-| price\_cents | int | current price, mirrors the latest price\_history row |
+| price\_cents | int | price in force today as of the last write; responses compute it on read ([ADR 0013](adr/0013-current-price-in-force-today.md)) |
 | interval\_count | int, CHECK ≥ 1 |  |
 | interval\_unit | text, CHECK in (day, week, month, year) |  |
 | anchor\_date | date | first billing date |
@@ -307,7 +307,7 @@ Both backends write the same ISO text (NFR-9); neither relies on driver defaults
 
 ## API contract
 
-REST + JSON under `/api/v1`, written first in `contract/openapi.yaml`. Both backends implement it exactly; the frontend only knows the contract. Money is integer cents, dates are `YYYY-MM-DD`. Errors use RFC 9457 problem JSON (`type`, `title`, `status`, `detail`, plus `errors[]` for validation).
+REST + JSON under `/api/v1`, written first in `contract/openapi.yaml`. Both backends implement it exactly; the frontend only knows the contract. Money is integer cents, dates are `YYYY-MM-DD`. Amounts the API accepts are `InputCents`, at most 100,000,000 (BR-30, [ADR 0015](adr/0015-ceiling-on-entered-amounts.md)), so derived values and sums never overflow a 64-bit integer; responses use `Cents`. Errors use RFC 9457 problem JSON (`type`, `title`, `status`, `detail`, plus `errors[]` for validation).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -315,12 +315,12 @@ REST + JSON under `/api/v1`, written first in `contract/openapi.yaml`. Both back
 | POST | /catalog | Add a user entry (FR-47) |
 | PATCH | /catalog/{id} | Edit any entry; `hidden` for built-ins (FR-48, FR-49, FR-51) |
 | DELETE | /catalog/{id} | Delete a user entry; built-ins are 409 (FR-50) |
-| GET | /subscriptions | List, `?status=&category=&sort=` |
+| GET | /subscriptions | List, `?status=&category=&archived=&sort=` |
 | POST | /subscriptions | Create; `backfill: true` generates past payments as paid (FR-27) |
 | GET | /subscriptions/{id} | Detail incl. next renewal, monthly equivalent, payment count and total paid (for the delete warning) |
-| PATCH | /subscriptions/{id} | Edit fields except price |
+| PATCH | /subscriptions/{id} | Edit fields except price and status; anchor date and interval only before a payment is settled (BR-29) |
 | DELETE | /subscriptions/{id} | Delete with its payments and history |
-| POST | /subscriptions/{id}/status | `{status, date}`: pause, resume, cancel (optional ends\_on), activate |
+| POST | /subscriptions/{id}/status | `{status, date?, ends_on?}`: pause, resume, cancel, reactivate, activate |
 | GET | /subscriptions/{id}/prices | Price history |
 | POST | /subscriptions/{id}/prices | `{price_cents, effective_from}` |
 | GET | /payments | `?subscription_id=&status=&from=&to=` |
@@ -341,6 +341,7 @@ REST + JSON under `/api/v1`, written first in `contract/openapi.yaml`. Both back
 | GET | /settings | All settings |
 | PUT | /settings | Update settings |
 | POST | /admin/run-scheduler | Test mode only: run the scheduler job now; 404 otherwise |
+| GET | /admin/payments | Test mode only: a subscription's payments, `?subscription_id=` (an unknown id lists none); 404 otherwise |
 | GET | /export | `?format=json` or `csv` |
 | POST | /import | JSON from /export |
 | GET | /health | `{status, backend: "fastapi" or "spring", version, today, last_scheduler_run}` (`today` is the current date in the home time zone; `last_scheduler_run` is null until the job has run) |
@@ -359,7 +360,8 @@ The `backend` field in `/health` lets the frontend show which implementation is 
 
 - **Conventions.** Every object has `additionalProperties: false`. Lists come wrapped (`{"items": [...]}`) so fields can be added later. A subscription always carries its derived fields (`next_renewal_date`, `monthly_equivalent_cents`, `yearly_equivalent_cents`, `payment_count`, `total_paid_cents`), in lists too. A payment carries `subscription_name`. `PATCH` changes only the fields sent; `null` clears a nullable field, and `null` on a non-nullable one is a `type` issue. Query strings follow Starlette's parsing in both backends: a chunk without a name is ignored and the last repeated value wins (Spring parses the raw query string itself, since Tomcat rejects malformed chunks and Spring joins repeated values). Text limits (`maxLength`) count Unicode code points, as JSON Schema does (Java must use `codePointCount`, not `length()`). Every text field (`ServiceName`, `PlanName`, `PaymentMethodLabel`, `Note`, `LogoDevToken`) is a `TrimmedText` with its own `maxLength`: not empty, and no space, tab, line feed or carriage return at either end; inner spaces and line breaks, and any other character, are allowed ([ADR 0010](adr/0010-trimmed-text.md)). `""` is a `min_length` issue and any other violation (including a blank value) a `pattern` issue, so "none" is always `null`. Backends reject such values and store accepted ones exactly as sent; they never trim. The four characters are explicit in every layer (`TRIMMED` in FastAPI `api/types.py`, `@TrimmedText` in Spring, `trimText` in the frontend, `char(9, 10, 13, 32)` in SQLite), since each platform's `\s` and `trim` mean something else.
 - **Security.** One cookie scheme, `subtrack_session`, applied globally; `security: []` only on `/health`, `/auth/status`, `/auth/unlock` and the test-mode endpoints `/admin/clock` and `/admin/reset`.
-- **Status changes** (`POST /subscriptions/{id}/status`, body `{status, date?, ends_on?}`; `date` defaults to today and is only for pause and cancel, `ends_on` only for cancel). Allowed: trial → active, paused, cancelled; active → paused, cancelled; paused → active, cancelled; cancelled → active. Anything else is 409 `invalid-status-transition`.
+- **Status changes** (`POST /subscriptions/{id}/status`, body `{status, date?, ends_on?}`; `date` defaults to today and is only for pause and cancel, `ends_on` only for cancel). Allowed: trial → active, paused, cancelled; active → paused, cancelled; paused → active, cancelled; cancelled → active. Anything else is 409 `invalid-status-transition`. `date` after today, `date` with `active`, `ends_on` without `cancelled` and `ends_on` before the cancellation date are 422 `invalid`, checked before the transition. Cancelling clears `paused_at`; `active` from paused or cancelled sets `resumed_on` to today and clears `paused_at`, `cancelled_at` and `ends_on`.
+- **Subscriptions.** Filters run in SQL; sorting is in the service, since two orders use derived values. `name` is `name COLLATE NOCASE`, then id, in SQL as for the catalogue; `cost` is the exact monthly equivalent descending, then id; `next_renewal` (the default) is the date ascending with none last, then id. `price_cents` is the price in force today, computed on read ([ADR 0013](adr/0013-current-price-in-force-today.md)). Creating adds the first price-history entry on the anchor date; an unknown `catalog_service_id` is 422 `invalid`, and so is `backfill: true` with an anchor date more than 10 years before today, on `/backfill` (BR-31, [ADR 0016](adr/0016-ten-year-backfill-window.md)). A `PATCH` with no fields is `required` at pointer `""`. A changed anchor date or interval after a settled payment is 422 `invalid` on each changed field, and an anchor date before the first price-history entry 422 `invalid` too ([ADR 0014](adr/0014-schedule-edits-before-settlement.md)); `ends_on` only applies to a cancelled subscription and can't be before `cancelled_at`; a trial's `trial_end_date` can't be cleared. Archive and unarchive are idempotent: repeating one changes nothing, `archived_at` included. A price change before the anchor date is 422 `invalid` on `/effective_from`, and one on a date that already has an entry is 409 `price-change-exists`. Checks run in the order 404, 422, 409. `WebUrl`'s `\S` is ECMA-262's, so both backends spell out its white space (`WEB_URL` in FastAPI `api/types.py`, `WebUrls` in Spring), as Python's and Java's `\S` differ from it.
 - **Payments.** A manual payment (`POST /payments`, `{subscription_id, paid_cents, paid_date, note?}`) is stored as `paid`, source `manual`, with `due_date = paid_date` and `expected_cents = paid_cents`. Confirming defaults `paid_cents` to `expected_cents` and `paid_date` to the due date. Confirm, skip and fail apply only to `expected` payments (otherwise 409 `payment-not-expected`).
 - **Statistics.** Breakdowns are ordered by exact monthly equivalent descending, then key, and allocated by largest remainder with the parts in key order: categories by code, payment methods by label with no label last, subscriptions by id (BR-26; equal remainders go to the earlier part). The display order doesn't affect the allocation. `/stats/monthly` groups payments by the month of their due date: `planned_cents` is every payment's `expected_cents`, `actual_cents` the paid ones' `paid_cents`.
 - **Catalogue.** Entries carry `builtin` and `hidden`, never the key. `GET /catalog` sorts by `name COLLATE NOCASE`, then id, and `q` matches with `instr(lower(name), lower(q))`: both run in SQL, so both backends match the same rows (case-insensitive for ASCII letters only). `include_hidden` accepts only `true` and `false`. A plan's `price_cents` is always present in responses, null when unset, and may be left out in requests. `PATCH` replaces `plans` as a whole and sets `updated_at` on every successful call. `hidden: true` on a user entry is 422 `invalid` on `/hidden`; a plan with the same name and interval as an earlier one in the list is 422 `invalid` on `/plans/<i>`. Deleting a built-in is 409 `builtin-service-not-deletable`; deleting a user entry unlinks its subscriptions. Changing the catalogue never changes an existing subscription.
@@ -431,7 +433,7 @@ Both backends use the same four layers and the same module names, so code can be
 
 1. **API layer**: routes, request/response models, problem-JSON error handler. No logic.
 2. **Service layer**: use cases (create subscription, confirm payment, change price, run scheduler), one transaction each.
-3. **Billing core**: pure functions with no I/O: billing dates and cost normalization (BR-1 to BR-5), allocation (BR-26), payment planning (BR-6 to BR-12, BR-27) and reminder planning (BR-13 to BR-17, BR-19, BR-23, BR-24). The shared test cases target this module directly.
+3. **Billing core**: pure functions with no I/O: billing dates and cost normalization (BR-1 to BR-5), allocation (BR-26), payment planning (BR-6 to BR-12, BR-27, BR-29), subscription terms (current price, next renewal, default ends on) and reminder planning (BR-13 to BR-17, BR-19, BR-23, BR-24). The shared test cases target this module directly.
 4. **Repository layer**: data access for the seven tables.
 
 Time is injected everywhere (a UTC `java.time.Clock` bean in Java, a `Clock` with `now()` in Python), so tests can pin "today" and the scheduler can be tested across months. Only the `clock` module reads the system time; Ruff (`TID251`) and Checkstyle enforce it.
@@ -445,10 +447,11 @@ The billing core is split the same way in both backends. A Python module matches
 | Python `subtrack.billing` | Java `dev.subtrack.billing` | Functions |
 | --- | --- | --- |
 | `interval` | `Interval`, `IntervalUnit` | `is_yearly_or_longer` / `isYearlyOrLonger` |
-| `dates` | `BillingDates` | `billing_date`, `billing_dates`, `billing_dates_between` |
+| `dates` | `BillingDates` | `billing_date`, `billing_dates`, `billing_dates_between`, `first_billing_date_on_or_after`, `is_billing_date` |
 | `costs` | `Costs`, `Fraction` | `monthly_equivalent`, `yearly_equivalent`, `round_half_up`, `floor_cents` |
 | `allocation` | `Allocations`, `PartKey` | `allocate` |
-| `payments` | `PaymentPlanner` | `plan_payments`, `price_in_force` |
+| `payments` | `PaymentPlanner` | `plan_payments`, `price_in_force`, `can_backfill` |
+| `renewals` | `Renewals`, `RenewalSubscription` | `current_price`, `next_renewal_date`, `default_ends_on` |
 | `reminders` | `ReminderPlanner` | `plan_reminders`, `dedupe_key` |
 | `errors` | `BillingInputException`, `BillingErrorCode` | — |
 
@@ -465,8 +468,9 @@ The plumbing every slice uses, split the same way in both backends:
 | --- | --- | --- |
 | Connections, PRAGMAs, pool | `persistence/engine.py` | `persistence/DataSourceConfig` |
 | ISO text and column types | `persistence/isotext.py`, `persistence/types.py` | `persistence/IsoText`, `IsoDateConverter`, `UtcTimestampConverter` |
-| Rows | `persistence/models.py` (`SettingRow`, `SessionRow`) | `persistence/SettingEntity`, `SessionEntity` |
-| Repositories | `repository/settings.py`, `sessions.py`, `template.py`, `transaction.py` | `repository/SettingRepository`, `SessionRepository`, `TemplateRepository` |
+| Rows | `persistence/models.py` (`SettingRow`, `SessionRow`, `CatalogServiceRow`, `SubscriptionRow`, `PriceHistoryRow`, `PaymentRow`) | `persistence/SettingEntity`, `SessionEntity`, `CatalogServiceEntity`, `SubscriptionEntity`, `PriceChangeEntity`, `PaymentEntity` |
+| Repositories | `repository/settings.py`, `sessions.py`, `template.py`, `catalog.py`, `subscriptions.py`, `price_history.py`, `payments.py`, `transaction.py` | `repository/SettingRepository`, `SessionRepository`, `TemplateRepository`, `CatalogRepository`, `SubscriptionRepository`, `PriceHistoryRepository`, `PaymentRepository` |
+| Payment planning | `service/payment_planning.py` | `service/PaymentPlanning` |
 | Clock and home zone | `clock/clock.py`, `system.py`, `settable.py`, `home_zone.py`, `zones.py` | `clock/ClockConfig`, `SettableClock`, `HomeZone`, `TimeZones` |
 | Settings | `api/settings.py`, `service/settings.py` | `api/SettingsController`, `SettingsRequest`, `SettingsResponse`, `service/SettingsService`, `UserSettings` |
 | Problem JSON | `api/problems.py`, `api/errors.py` | `api/ProblemType`, `Problem`, `ProblemHandler`, `ProblemErrorController` |
@@ -474,7 +478,7 @@ The plumbing every slice uses, split the same way in both backends:
 | Lock | `security/lock.py`, `middleware.py`, `tokens.py` | `security/LockEnforcer`, `SecurityConfig`, `LockAuthorizationManager`, `SessionTokens` |
 | Wiring | `api/dependencies.py`, `main.create_app` | constructor injection |
 
-- **Transactions.** A Python service takes a `Transaction`, a context manager that yields the repositories bound to one SQLAlchemy session and commits or rolls back. Spring services use `@Transactional`. The template restore is the one exception: SQLite can't `ATTACH` inside a transaction, so the repository manages its own connection and transaction.
+- **Transactions.** A Python service takes a `Transaction`, a context manager that yields the repositories bound to one SQLAlchemy session and commits or rolls back. Spring services use `@Transactional`. `PaymentPlanning.replan` never opens its own: FastAPI passes it the open transaction's repositories, and Spring marks it `@Transactional(propagation = MANDATORY)`, so it fails outside one. The template restore is the one exception: SQLite can't `ATTACH` inside a transaction, so the repository manages its own connection and transaction.
 - **Test-mode beans.** The admin routes, the settable clock and the template repository exist only when `SUBTRACK_TEST_MODE=true` (FastAPI mounts the router conditionally; Spring uses `@ConditionalOnBooleanProperty`). Other paths answer 404 as unknown routes.
 - **Strict JSON.** Pydantic request models use `extra="forbid"` and `strict=True`. Jackson fails on unknown properties and doesn't coerce scalars or accept floats as integers. A missing field is `required` and an explicit `null` on a non-nullable field is `type`: Pydantic tells them apart with `MISSING` for optional `PATCH` fields; Spring request bodies are field-bound classes rather than records (Jackson runs absent record components through the null handler) with `@JsonSetter(nulls = FAIL)` on non-nullable fields. Lengths count code points (`@MinCodePoints`, `@MaxCodePoints`), and code sets are checked with `@OneOf`. Path ids and query parameters are parsed by hand in both backends (`api/parameters.py`; `PathIds`, `QueryString`, `QueryParameters`).
 
@@ -499,7 +503,7 @@ The scheduler job contains no business rules. It loads data, calls the pure plan
 - **Payment planning**, one transaction per subscription. The job loads the subscription, its price history and its payments, then calls `plan_payments(today, settings, subscription, price_history, payments, backfill=false)`. The planner returns a `PaymentPlan`: the new status, the full set of payments afterwards (new ones have no id and are the inserts), `updated_ids` and `deleted_ids`. Its changes are worked out in BR-18 order: activate an ended trial (BR-12), remove payments that a pause, cancellation or archive cuts off (BR-10, BR-27), reprice (BR-9), generate up to the horizon (BR-6 to BR-8), auto-confirm (BR-11). The job saves exactly that.
 - **Reminder planning**, one transaction. The job loads the subscriptions, their payments and the existing dedupe keys, then calls `plan_reminders(last_run_date, today, settings, subscriptions, payments, existing_dedupe_keys)` (BR-13 to BR-17, BR-19, BR-23, BR-24, BR-27). It inserts the returned notifications with `INSERT … ON CONFLICT DO NOTHING`.
 - **Finish.** It stores `last_scheduler_run`.
-- **Use cases.** Create (with or without backfill, FR-27), pause, resume, cancel, reactivate, archive, unarchive and price change each call `plan_payments` in their own transaction, after changing the subscription. Their payments are right immediately, without waiting for the next run. Resume and reactivate set `resumed_on`; unarchive sets `unarchived_on`.
+- **Use cases.** Create (with or without backfill, FR-27), edit, pause, resume, cancel, reactivate, archive, unarchive and price change each call `PaymentPlanning.replan` in their own transaction, after changing the subscription. It loads the horizon setting, the price history and the payments, calls `plan_payments` (today, the creation date and the archive date are home-zone dates of the clock and the timestamps), applies its deletes, updates and inserts, and stores the returned status and the current price. The job will call the same method. Their payments are right immediately, without waiting for the next run. Resume and reactivate set `resumed_on`; unarchive sets `unarchived_on`. Archiving an archived subscription, or unarchiving an active one, doesn't replan.
 - **Planners.** Pure functions in `billing`. They take plain values (dates, cents, statuses) and return plain values; they never read the clock or the database. Their cases are `contract/cases/payment-generation.json` and `contract/cases/reminders.json`.
 - **Idempotency** comes from the database: the payment unique index and the notification `dedupe_key`. The planners are also idempotent, so a second run returns no changes (BR-20).
 - Only one backend runs at a time (Compose profiles), so there is no need for a distributed lock.
@@ -629,7 +633,7 @@ Testing priority is **end to end > integration > unit**, on a base of static ana
 | Integration (API) | second | One HTTP suite written once in TypeScript against `/api/v1`, run against each backend on a fresh database; covers every BR table through the API. Plus contract checks against `openapi.yaml` | Playwright request fixture, Schemathesis |
 | Unit | least | Billing core from every shared JSON case file (dates, costs, allocation, payment and reminder planning), each case its own parameterized test named by id and rules; a few hooks or components with real logic | pytest, JUnit 5, Vitest |
 
-**Controlling time in tests.** With `SUBTRACK_TEST_MODE=true`, each backend replaces its system clock with a settable one and exposes `POST /admin/clock` (`{now}`, a UTC timestamp; "today" is its date in the home time zone, UTC right after a reset, and the time of day drives idle-lock tests). The settable clock follows the system clock until it is pinned. Tests set the clock, call `POST /admin/run-scheduler`, and check payments and notifications. All three test endpoints return 404 outside test mode.
+**Controlling time in tests.** With `SUBTRACK_TEST_MODE=true`, each backend replaces its system clock with a settable one and exposes `POST /admin/clock` (`{now}`, a UTC timestamp; "today" is its date in the home time zone, UTC right after a reset, and the time of day drives idle-lock tests). The settable clock follows the system clock until it is pinned. Tests set the clock, call `POST /admin/run-scheduler`, and check payments and notifications. Payments are read through `GET /admin/payments?subscription_id=`, so a test can check the planner's effect without the payment endpoints. Every test endpoint returns 404 outside test mode.
 
 **Fresh database.** `POST /admin/reset` returns the database to its state right after migrations, so the migrations stay the only source of seeded data (default settings, catalogue):
 
@@ -639,11 +643,11 @@ Testing priority is **end to end > integration > unit**, on a base of static ana
 
 **Shared API suite.** Tests run one at a time (`workers: 1`), since they share the stack's single database. `e2e/support/` holds a client typed from `@subtrack/contract` (openapi-fetch), an automatic fixture that calls `POST /admin/reset` before each test, and `setClock(api, Temporal.Instant)`. Cases the test stack can't reach (test mode off, a locked database, reset effects on rows) are covered by the backend tests, which write the passcode and session rows directly.
 
-**Cross-backend check.** `just test-cross` runs the Playwright projects `cross-write` and `cross-read` (`e2e/cross/`) on one test stack: write with fastapi, stop it, start spring on the same volume, read; then write with spring and read with fastapi. The writer saves the responses to a state file and the reader compares them; `cross-read` turns off the automatic reset (`resetDatabase: false`). nginx resolves `api` per request, so the switch needs no restart of `web`. It is part of `just test` and has its own CI job.
+**Cross-backend check.** `just test-cross` runs the Playwright projects `cross-write` and `cross-read` (`e2e/cross/`) on one test stack: write with fastapi, stop it, start spring on the same volume, read; then write with spring and read with fastapi. The writer saves the responses to a state file and the reader compares them, after pinning the clock to the writer's reading instant so derived fields (current price, next renewal, equivalents) compare too; `cross-read` turns off the automatic reset (`resetDatabase: false`). nginx resolves `api` per request, so the switch needs no restart of `web`. It is part of `just test` and has its own CI job.
 
-**Contract checks.** Schemathesis (pinned image, `schemathesis` service in the test overlay) runs after the API suite in `just test-api` (alone: `just test-contract`). It only covers operations listed in `e2e/schemathesis/schemathesis.toml`, and each slice adds its own there. The `ignored_auth` check and the generation of security parameters are off, because the test stack sets no passcode and is open by design.
+**Contract checks.** Schemathesis (pinned image, `schemathesis` service in the test overlay) runs after the API suite in `just test-api` (alone: `just test-contract`). It only covers operations listed in `e2e/schemathesis/schemathesis.toml`, and each slice adds its own there, with the 404, 409 and 422 statuses that rules beyond the schema produce. Test-only operations stay out. The `ignored_auth` check and the generation of security parameters are off, because the test stack sets no passcode and is open by design.
 
-**Business-rule cases.** `contract/cases/*.json` hold the cases for billing dates, cost normalization, allocation, payment planning and reminder planning (format, rules per file and how to compute each in `contract/cases/README.md`), validated against `contract/cases/schema/` by `just lint`.
+**Business-rule cases.** `contract/cases/*.json` hold the cases for billing dates, cost normalization, allocation, payment planning, subscription terms and reminder planning (format, rules per file and how to compute each in `contract/cases/README.md`), validated against `contract/cases/schema/` by `just lint`.
 
 **When suites run.** Static checks and the API suite run on every push, against both backends. The full browser suite runs only on main and the staging branch.
 

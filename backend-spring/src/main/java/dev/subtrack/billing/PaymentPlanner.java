@@ -14,12 +14,18 @@ import java.util.stream.Stream;
 
 public final class PaymentPlanner {
 
+  public static final int BACKFILL_YEARS = 10;
+
   private static final Comparator<Payment> PAYMENT_ORDER =
       Comparator.comparing(Payment::dueDate)
           .thenComparing(payment -> payment.id() == null)
           .thenComparing(payment -> Objects.requireNonNullElse(payment.id(), 0L));
 
   private PaymentPlanner() {}
+
+  public static boolean canBackfill(LocalDate anchorDate, LocalDate createdOn) {
+    return !anchorDate.isBefore(createdOn.minusYears(BACKFILL_YEARS));
+  }
 
   public static long priceInForce(List<PriceChange> priceHistory, LocalDate on) {
     return priceHistory.stream()
@@ -91,7 +97,8 @@ public final class PaymentPlanner {
     LocalDate archivedOn = subscription.archivedOn();
     return (status == SubscriptionStatus.PAUSED && pausedAt != null && due.isAfter(pausedAt))
         || (status == SubscriptionStatus.CANCELLED && endsOn != null && !due.isBefore(endsOn))
-        || (archivedOn != null && due.isAfter(archivedOn));
+        || (archivedOn != null && due.isAfter(archivedOn))
+        || !BillingDates.isBillingDate(subscription.anchorDate(), subscription.interval(), due);
   }
 
   private static Payment repriced(Payment payment, List<PriceChange> priceHistory) {

@@ -106,3 +106,28 @@ for (const contentType of [
     await expectProblem(response, "unsupported-media-type", 415);
   });
 }
+
+test("the payments read needs a valid subscription id and lists none for an unknown one", async ({
+  api,
+  request,
+}) => {
+  const missing = await request.get("/api/v1/admin/payments");
+  const invalid = await request.get("/api/v1/admin/payments?subscription_id=0");
+  const { data, response } = await api.GET("/admin/payments", {
+    params: { query: { subscription_id: 999999 } },
+  });
+
+  expect(await expectProblem(missing, "validation-error", 422)).toEqual([
+    { location: "query", pointer: "/subscription_id", code: "required" },
+  ]);
+  expect(await expectProblem(invalid, "validation-error", 422)).toEqual([
+    {
+      location: "query",
+      pointer: "/subscription_id",
+      code: "minimum",
+      params: { minimum: 1 },
+    },
+  ]);
+  expect(response.status).toBe(200);
+  expect(data).toEqual({ items: [] });
+});

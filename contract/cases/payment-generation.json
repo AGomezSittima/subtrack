@@ -12,7 +12,8 @@
     "BR-12",
     "BR-20",
     "BR-21",
-    "BR-27"
+    "BR-27",
+    "BR-29"
   ],
   "cases": [
     {
@@ -1775,6 +1776,150 @@
           },
           {
             "due_date": "2027-01-10",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          }
+        ],
+        "subscription_status": "active"
+      }
+    },
+    {
+      "id": "anchor-change-replaces-off-schedule-expected-payments",
+      "rules": ["BR-29"],
+      "description": "The anchor moved from the 10th to the 15th before any payment was settled. The expected payments on the old dates, the overdue one included, are removed, and the new dates are generated from the creation day.",
+      "input": {
+        "today": "2026-11-21",
+        "settings": {
+          "payment_horizon_days": 60
+        },
+        "backfill": false,
+        "subscription": {
+          "anchor_date": "2026-11-15",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "created_on": "2026-11-01",
+          "auto_confirm": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-11-10"
+          }
+        ],
+        "existing_payments": [
+          {
+            "ref": "p1",
+            "due_date": "2026-11-10",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          },
+          {
+            "ref": "p2",
+            "due_date": "2026-12-10",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          },
+          {
+            "ref": "p3",
+            "due_date": "2027-01-10",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          }
+        ]
+      },
+      "expected": {
+        "payments": [
+          {
+            "due_date": "2026-11-15",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          },
+          {
+            "due_date": "2026-12-15",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          },
+          {
+            "due_date": "2027-01-15",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          }
+        ],
+        "subscription_status": "active"
+      }
+    },
+    {
+      "id": "interval-change-keeps-payments-still-on-the-schedule",
+      "rules": ["BR-29"],
+      "description": "The interval changed from 1 month to 2 months. The expected payments that are still billing dates keep their place; the one in between is removed.",
+      "input": {
+        "today": "2026-11-21",
+        "settings": {
+          "payment_horizon_days": 60
+        },
+        "backfill": false,
+        "subscription": {
+          "anchor_date": "2026-11-01",
+          "interval": {
+            "count": 2,
+            "unit": "month"
+          },
+          "status": "active",
+          "created_on": "2026-11-01",
+          "auto_confirm": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "2026-11-01"
+          }
+        ],
+        "existing_payments": [
+          {
+            "ref": "p1",
+            "due_date": "2026-11-01",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          },
+          {
+            "ref": "p2",
+            "due_date": "2026-12-01",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          },
+          {
+            "ref": "p3",
+            "due_date": "2027-01-01",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          }
+        ]
+      },
+      "expected": {
+        "payments": [
+          {
+            "ref": "p1",
+            "due_date": "2026-11-01",
+            "expected_cents": 1199,
+            "status": "expected",
+            "source": "scheduled"
+          },
+          {
+            "ref": "p3",
+            "due_date": "2027-01-01",
             "expected_cents": 1199,
             "status": "expected",
             "source": "scheduled"

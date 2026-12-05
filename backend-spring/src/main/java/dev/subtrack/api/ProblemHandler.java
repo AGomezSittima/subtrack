@@ -2,7 +2,9 @@ package dev.subtrack.api;
 
 import dev.subtrack.service.BuiltinNotDeletableException;
 import dev.subtrack.service.InvalidFieldsException;
+import dev.subtrack.service.InvalidStatusTransitionException;
 import dev.subtrack.service.NotFoundException;
+import dev.subtrack.service.PriceChangeExistsException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import java.util.ArrayList;
@@ -38,17 +40,21 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
   private record ConstraintIssue(IssueCode code, @Nullable String limit) {}
 
   private static final Map<String, ConstraintIssue> CONSTRAINTS =
-      Map.of(
-          "NotNull", new ConstraintIssue(IssueCode.REQUIRED, null),
-          "ApiTimestamp", new ConstraintIssue(IssueCode.FORMAT, null),
-          "Pattern", new ConstraintIssue(IssueCode.PATTERN, null),
-          "TrimmedText", new ConstraintIssue(IssueCode.PATTERN, null),
-          "OneOf", new ConstraintIssue(IssueCode.ENUM, null),
-          "Min", new ConstraintIssue(IssueCode.MINIMUM, "value"),
-          "Max", new ConstraintIssue(IssueCode.MAXIMUM, "value"),
-          "MinCodePoints", new ConstraintIssue(IssueCode.MIN_LENGTH, "value"),
-          "MaxCodePoints", new ConstraintIssue(IssueCode.MAX_LENGTH, "value"),
-          "Size", new ConstraintIssue(IssueCode.MAX_LENGTH, "max"));
+      Map.ofEntries(
+          Map.entry("NotNull", new ConstraintIssue(IssueCode.REQUIRED, null)),
+          Map.entry("TrialEndDateRequired", new ConstraintIssue(IssueCode.REQUIRED, null)),
+          Map.entry("AtLeastOneField", new ConstraintIssue(IssueCode.REQUIRED, null)),
+          Map.entry("TrialEndDateNotNull", new ConstraintIssue(IssueCode.TYPE, null)),
+          Map.entry("ApiTimestamp", new ConstraintIssue(IssueCode.FORMAT, null)),
+          Map.entry("ApiDate", new ConstraintIssue(IssueCode.FORMAT, null)),
+          Map.entry("Pattern", new ConstraintIssue(IssueCode.PATTERN, null)),
+          Map.entry("TrimmedText", new ConstraintIssue(IssueCode.PATTERN, null)),
+          Map.entry("OneOf", new ConstraintIssue(IssueCode.ENUM, null)),
+          Map.entry("Min", new ConstraintIssue(IssueCode.MINIMUM, "value")),
+          Map.entry("Max", new ConstraintIssue(IssueCode.MAXIMUM, "value")),
+          Map.entry("MinCodePoints", new ConstraintIssue(IssueCode.MIN_LENGTH, "value")),
+          Map.entry("MaxCodePoints", new ConstraintIssue(IssueCode.MAX_LENGTH, "value")),
+          Map.entry("Size", new ConstraintIssue(IssueCode.MAX_LENGTH, "max")));
 
   private static final ConstraintIssue UNKNOWN_CONSTRAINT =
       new ConstraintIssue(IssueCode.INVALID, null);
@@ -67,6 +73,16 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(BuiltinNotDeletableException.class)
   ResponseEntity<Object> builtinNotDeletable() {
     return Problems.response(ProblemType.BUILTIN_SERVICE_NOT_DELETABLE);
+  }
+
+  @ExceptionHandler(InvalidStatusTransitionException.class)
+  ResponseEntity<Object> invalidStatusTransition() {
+    return Problems.response(ProblemType.INVALID_STATUS_TRANSITION);
+  }
+
+  @ExceptionHandler(PriceChangeExistsException.class)
+  ResponseEntity<Object> priceChangeExists() {
+    return Problems.response(ProblemType.PRICE_CHANGE_EXISTS);
   }
 
   @ExceptionHandler(InvalidFieldsException.class)
@@ -119,7 +135,7 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
     exception
         .getBindingResult()
         .getGlobalErrors()
-        .forEach(error -> issues.add(ValidationIssue.body("", IssueCode.INVALID)));
+        .forEach(error -> issues.add(ValidationIssue.body("", constraint(error.getCode()).code())));
     return Problems.response(ProblemType.VALIDATION_ERROR, null, issues, HttpHeaders.EMPTY);
   }
 
@@ -168,12 +184,12 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
         HttpHeaders.EMPTY);
   }
 
+  private static ConstraintIssue constraint(@Nullable String code) {
+    return code == null ? UNKNOWN_CONSTRAINT : CONSTRAINTS.getOrDefault(code, UNKNOWN_CONSTRAINT);
+  }
+
   private static ValidationIssue issue(FieldError error) {
-    String constraint = error.getCode();
-    ConstraintIssue mapped =
-        constraint == null
-            ? UNKNOWN_CONSTRAINT
-            : CONSTRAINTS.getOrDefault(constraint, UNKNOWN_CONSTRAINT);
+    ConstraintIssue mapped = constraint(error.getCode());
     IssueCode code = mapped.code();
     return new ValidationIssue(
         "body", JsonPointers.fromFieldPath(error.getField()), code, params(mapped, error));

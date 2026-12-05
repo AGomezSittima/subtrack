@@ -11,8 +11,9 @@ Adding or changing a business rule starts here: add or change its cases first, t
 | `billing-dates.json`      | BR-1, BR-2                                        | `{anchor, interval, count}` → `{dates}`: billing dates n = 1 to `count` (the anchor itself is n = 0)              |
 | `cost-normalization.json` | BR-4, BR-5, BR-22                                 | `{price_cents, interval}` → `{monthly_cents, yearly_cents}`                                                       |
 | `allocation.json`         | BR-4, BR-22, BR-26                                | `{items: [{part, price_cents, interval}]}` → `{total_cents, parts: [{part, cents}]}`                              |
-| `payment-generation.json` | BR-1, BR-6 to BR-12, BR-20, BR-21, BR-27          | `{today, settings, backfill, subscription, price_history, existing_payments}` → `{payments, subscription_status}` |
+| `payment-generation.json` | BR-1, BR-6 to BR-12, BR-20, BR-21, BR-27, BR-29   | `{today, settings, backfill, subscription, price_history, existing_payments}` → `{payments, subscription_status}` |
 | `reminders.json`          | BR-13 to BR-17, BR-19, BR-20, BR-23, BR-24, BR-27 | `{last_run_date, today, settings, subscriptions, payments, existing_dedupe_keys}` → `{notifications}`             |
+| `subscription-terms.json` | BR-1, BR-2, BR-8, BR-10, BR-27                    | `{today, subscription, price_history}` → `{price_cents, next_renewal_date, default_ends_on}`                      |
 
 `interval` is always `{count, unit}` with `unit` one of `day`, `week`, `month`, `year`. Dates are `YYYY-MM-DD`; amounts are integer cents.
 
@@ -57,15 +58,20 @@ Implementations must follow these exactly, or the backends disagree by a cent.
   4. Round every part down.
   5. Give the leftover cents (total − sum of the rounded-down parts), one each, to the parts with the largest remainders.
   6. When two remainders are equal, the earlier part in key order gets its cent first.
-- **Payment planning (BR-6 to BR-12, BR-27).** One call plans one subscription. The scheduler and every use case that changes a subscription call it, and `payments` is the full set afterwards, so each step below shows up in the result. Steps in order:
+- **Payment planning (BR-6 to BR-12, BR-27, BR-29).** One call plans one subscription. The scheduler and every use case that changes a subscription call it, and `payments` is the full set afterwards, so each step below shows up in the result. Steps in order:
   1. **Status.** A `trial` whose `trial_end_date` is before `today` becomes `active`.
-  2. **Remove.** Scheduled payments still `expected` are deleted when they are due after `paused_at` (status `paused`), on or after `ends_on` (status `cancelled`), or after `archived_on` (archived). Paid, skipped, failed, backfill and manual payments are never removed.
+  2. **Remove.** Scheduled payments still `expected` are deleted when they are due after `paused_at` (status `paused`), on or after `ends_on` (status `cancelled`), or after `archived_on` (archived), or when their due date is not a billing date of the subscription's anchor and interval (they changed). Paid, skipped, failed, backfill and manual payments are never removed.
   3. **Reprice.** Scheduled payments still `expected` get the price in force on their due date: the latest `price_history` entry with `effective_from` ≤ due date.
   4. **Backfill.** Only with `backfill: true`: every billing date from the anchor (n = 0) to the day before `created_on` without a payment becomes `paid`, `source: backfill`, with `paid_cents` = the price in force and `paid_date` = the due date.
   5. **Generate.** Only for status `trial` or `active` and not archived: every billing date from the latest of `created_on`, `resumed_on` and `unarchived_on` to `today` + `payment_horizon_days`, both inclusive, that has no backfill or scheduled payment becomes `expected` at the price in force. Manual payments don't block a date.
   6. **Auto-confirm.** With `auto_confirm` on and not archived, every scheduled payment still `expected` with due date ≤ `today` becomes `paid` with `paid_cents` = `expected_cents` and `paid_date` = its due date. This applies while paused or cancelled too.
 
   Existing payments keep their `ref`; new ones have none. `payments` is ordered by due date.
+
+- **Subscription terms (BR-1, BR-2, BR-8, BR-10, BR-27).**
+  - **Current price.** The latest `price_history` entry with `effective_from` ≤ `today`; while there is none, the entry with the earliest `effective_from`.
+  - **Next renewal date.** Null while `paused` or `archived`. Otherwise the first billing date (n = 0 included) on or after `today`; for `cancelled`, null unless that date is before `ends_on`.
+  - **Default ends on.** The first billing date (n = 0 included) after `today`, as if cancelled today.
 
 - **Reminder planning (BR-13 to BR-17, BR-19, BR-23, BR-24, BR-27).** The input payments are those left after payment planning. The window runs from `last_run_date` (or `today` when it is null) to `today`, both inclusive, and only triggers inside it fire. Archived subscriptions get nothing.
   - **Renewal.** For each `expected` payment of a subscription that isn't paused and has `reminders_enabled`, with due date ≥ `today`: it fires on due date − lead time. The lead time is `reminder_days` when set, else `yearly_reminder_days` for yearly-or-longer intervals (unit `year`, or unit `month` with count ≥ 12) and `default_reminder_days` otherwise. Its type is `yearly_renewal` for yearly-or-longer intervals, otherwise `renewal`.

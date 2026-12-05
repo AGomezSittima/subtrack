@@ -17,7 +17,10 @@ from subtrack.security.lock import LockEnforcer
 from subtrack.service.admin import AdminService
 from subtrack.service.catalog import CatalogService
 from subtrack.service.health import HealthService
+from subtrack.service.payment_planning import PaymentPlanning
+from subtrack.service.prices import PriceService
 from subtrack.service.settings import SettingsService
+from subtrack.service.subscriptions import SubscriptionService
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,8 @@ class Container:
     clock: Clock
     health: HealthService
     catalog: CatalogService
+    subscriptions: SubscriptionService
+    prices: PriceService
     settings_service: SettingsService
     lock: LockEnforcer
     admin: AdminService | None
@@ -44,13 +49,16 @@ def build_container(settings: Settings) -> Container:
     admin = None
     if settable is not None:
         template = SqlTemplateRepository(engine, _template_path(settings))
-        admin = AdminService(template, settable, home_zone)
+        admin = AdminService(template, settable, home_zone, transaction)
+    planning = PaymentPlanning(home_zone)
     return Container(
         settings=settings,
         engine=engine,
         clock=clock,
         health=HealthService(transaction, home_zone),
         catalog=CatalogService(transaction, clock),
+        subscriptions=SubscriptionService(transaction, clock, home_zone, planning),
+        prices=PriceService(transaction, clock, planning),
         settings_service=SettingsService(transaction, clock, home_zone),
         lock=LockEnforcer(transaction, clock),
         admin=admin,
@@ -79,6 +87,14 @@ def health_service(request: Request) -> HealthService:
 
 def catalog_service(request: Request) -> CatalogService:
     return container(request).catalog
+
+
+def subscription_service(request: Request) -> SubscriptionService:
+    return container(request).subscriptions
+
+
+def price_service(request: Request) -> PriceService:
+    return container(request).prices
 
 
 def settings_service(request: Request) -> SettingsService:
