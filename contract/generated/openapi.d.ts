@@ -174,7 +174,7 @@ export interface paths {
         put?: never;
         /**
          * Create a subscription
-         * @description Creates a subscription and its first price-history entry, effective from the anchor date. With `backfill: true`, every billing date before today is recorded as paid at the price in force.
+         * @description Creates a subscription and its first price-history entry, effective from the anchor date. With `backfill: true`, every billing date before today is recorded as paid at the price in force; an anchor date more than 10 years before today is then 422 `invalid` on `/backfill`.
          */
         post: operations["createSubscription"];
         delete?: never;
@@ -1061,7 +1061,7 @@ export interface components {
             cancel_url?: components["schemas"]["WebUrl"] | null;
             notes?: components["schemas"]["Note"] | null;
             /**
-             * @description Record every billing date before today as paid at the price in force.
+             * @description Record every billing date before today as paid at the price in force. Only for an anchor date at most 10 years before today.
              * @default false
              */
             backfill: boolean;

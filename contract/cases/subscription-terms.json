@@ -320,6 +320,90 @@
         "next_renewal_date": null,
         "default_ends_on": "2026-12-10"
       }
+    },
+    {
+      "id": "an-anchor-centuries-ago-keeps-its-day",
+      "rules": ["BR-1", "BR-2", "BR-10"],
+      "description": "Anchored on 0001-01-31: the next billing date after 2026-02-15 is still clamped to the end of February.",
+      "input": {
+        "today": "2026-02-15",
+        "subscription": {
+          "anchor_date": "0001-01-31",
+          "interval": {
+            "count": 1,
+            "unit": "month"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "0001-01-31"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-02-28",
+        "default_ends_on": "2026-02-28"
+      }
+    },
+    {
+      "id": "every-three-days-since-year-one",
+      "rules": ["BR-1", "BR-10"],
+      "description": "Every 3 days from 0001-01-01: the next billing date on or after 2026-12-05 counts every day since the anchor.",
+      "input": {
+        "today": "2026-12-05",
+        "subscription": {
+          "anchor_date": "0001-01-01",
+          "interval": {
+            "count": 3,
+            "unit": "day"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "0001-01-01"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2026-12-07",
+        "default_ends_on": "2026-12-07"
+      }
+    },
+    {
+      "id": "every-two-years-from-a-leap-day",
+      "rules": ["BR-1", "BR-2", "BR-10"],
+      "description": "Every 2 years from 0004-02-29: 2026-02-28 has passed on 2026-03-01, so the next billing date is 2028-02-29.",
+      "input": {
+        "today": "2026-03-01",
+        "subscription": {
+          "anchor_date": "0004-02-29",
+          "interval": {
+            "count": 2,
+            "unit": "year"
+          },
+          "status": "active",
+          "archived": false
+        },
+        "price_history": [
+          {
+            "price_cents": 1199,
+            "effective_from": "0004-02-29"
+          }
+        ]
+      },
+      "expected": {
+        "price_cents": 1199,
+        "next_renewal_date": "2028-02-29",
+        "default_ends_on": "2028-02-29"
+      }
     }
   ]
 }
