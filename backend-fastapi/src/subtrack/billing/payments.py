@@ -3,9 +3,13 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import StrEnum
 
+from dateutil.relativedelta import relativedelta
+
 from subtrack.billing.dates import billing_dates_between, is_billing_date
 from subtrack.billing.errors import BillingErrorCode, BillingInputError
 from subtrack.billing.interval import Interval
+
+BACKFILL_YEARS = 10
 
 
 class SubscriptionStatus(StrEnum):
@@ -91,6 +95,10 @@ class PaymentPlan:
     @property
     def inserts(self) -> list[Payment]:
         return [payment for payment in self.payments if payment.id is None]
+
+
+def can_backfill(anchor_date: date, created_on: date) -> bool:
+    return anchor_date >= created_on - relativedelta(years=BACKFILL_YEARS)
 
 
 def price_in_force(price_history: Sequence[PriceChange], on: date) -> int:

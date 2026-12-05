@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
+from subtrack.billing.payments import can_backfill
 from subtrack.billing.renewals import default_ends_on
 from subtrack.clock.clock import Clock
 from subtrack.clock.home_zone import HomeZone
@@ -131,10 +132,14 @@ class SubscriptionService:
         now = self._clock.now()
         today = self._home_zone.date_of(now)
         with self._transaction() as repositories:
+            invalid: list[str] = []
             if new.catalog_service_id is not None and (
                 repositories.catalog.get(new.catalog_service_id) is None
             ):
-                raise InvalidFieldsError(["/catalog_service_id"])
+                invalid.append("/catalog_service_id")
+            if new.backfill and not can_backfill(new.anchor_date, today):
+                invalid.append("/backfill")
+            _check(invalid)
             row = repositories.subscriptions.add(
                 SubscriptionRow(
                     catalog_service_id=new.catalog_service_id,
