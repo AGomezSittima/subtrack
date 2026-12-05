@@ -7,6 +7,10 @@ with-security-parameters = false
 [checks]
 ignored_auth.enabled = false
 
+# The API sends no Location headers or API URLs; this inference would only scan user web addresses.
+[phases.stateful.inference]
+algorithms = ["dependency-analysis"]
+
 [[operations]]
 exclude-operation-id = [
   "getHealth",
@@ -65,3 +69,8 @@ checks.positive_data_acceptance.expected-statuses = ["2xx", "404", "422"]
 [[operations]]
 include-operation-id = ["changeSubscriptionStatus", "createPriceChange"]
 checks.positive_data_acceptance.expected-statuses = ["2xx", "404", "409", "422"]
+
+# Schemathesis follows the inferred link from a null catalog_service_id as the id "None" (422 type).
+[[operations]]
+include-operation-id = ["deleteCatalogService"]
+phases.stateful.checks.positive_data_acceptance.expected-statuses = ["2xx", "404", "409", "422"]

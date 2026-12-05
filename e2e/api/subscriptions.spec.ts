@@ -105,6 +105,72 @@ test("FR-27 a backfill records every billing date before the creation day as pai
   ]);
 });
 
+test("FR-27 BR-31 a backfill reaches back at most 10 years, and an older anchor date is still valid without one", async ({
+  api,
+  request,
+}) => {
+  const oldest = await createSubscription(api, {
+    ...monthly,
+    anchor_date: "2016-03-15",
+    backfill: true,
+  });
+  const tooOld = await request.post(SUBSCRIPTIONS, {
+    data: { ...monthly, anchor_date: "2016-03-14", backfill: true },
+  });
+  const withoutBackfill = await createSubscription(api, {
+    ...monthly,
+    name: "Tidal",
+    anchor_date: "2016-03-14",
+  });
+
+  expect(oldest.payment_count).toBe(122);
+  expect(await expectProblem(tooOld, "validation-error", 422)).toEqual([
+    { location: "body", pointer: "/backfill", code: "invalid" },
+  ]);
+  expect(withoutBackfill.payment_count).toBe(2);
+});
+
+test("BR-1 BR-6 a daily plan anchored in year 1 is planned, edited and listed like a recent one", async ({
+  api,
+}) => {
+  const created = await createSubscription(api, {
+    ...monthly,
+    interval_unit: "day",
+    anchor_date: "0001-01-01",
+  });
+
+  const { data } = await api.PATCH("/subscriptions/{id}", {
+    params: { path: { id: created.id } },
+    body: { auto_confirm: true },
+  });
+
+  expect(created).toMatchObject({
+    next_renewal_date: "2026-03-15",
+    payment_count: 61,
+  });
+  expect(data).toMatchObject({ auto_confirm: true, payment_count: 61 });
+  expect(await list(api)).toEqual(["Spotify"]);
+});
+
+test("BR-31 on the 29th of February the backfill window starts on the 28th, 10 years earlier", async ({
+  api,
+  request,
+}) => {
+  await setClock(api, Temporal.Instant.from("2028-02-29T10:00:00.000Z"));
+
+  const oldest = await request.post(SUBSCRIPTIONS, {
+    data: { ...monthly, anchor_date: "2018-02-28", backfill: true },
+  });
+  const tooOld = await request.post(SUBSCRIPTIONS, {
+    data: { ...monthly, anchor_date: "2018-02-27", backfill: true },
+  });
+
+  expect(oldest.status()).toBe(201);
+  expect(await expectProblem(tooOld, "validation-error", 422)).toEqual([
+    { location: "body", pointer: "/backfill", code: "invalid" },
+  ]);
+});
+
 test("FR-29 a subscription reports how many payments and how much paid spend deleting it removes", async ({
   api,
   request,
