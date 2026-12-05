@@ -1,5 +1,6 @@
 package dev.subtrack.service;
 
+import dev.subtrack.billing.PaymentPlanner;
 import dev.subtrack.billing.Renewals;
 import dev.subtrack.clock.HomeZone;
 import dev.subtrack.persistence.PriceChangeEntity;
@@ -106,9 +107,14 @@ public class SubscriptionService {
     Instant now = clock.instant();
     LocalDate today = homeZone.dateOf(now);
     Long serviceId = created.catalogServiceId();
+    List<String> invalid = new ArrayList<>();
     if (serviceId != null && catalog.findById(serviceId).isEmpty()) {
-      throw new InvalidFieldsException(List.of("/catalog_service_id"));
+      invalid.add("/catalog_service_id");
     }
+    if (created.backfill() && !PaymentPlanner.canBackfill(created.anchorDate(), today)) {
+      invalid.add("/backfill");
+    }
+    check(invalid);
     SubscriptionEntity row = new SubscriptionEntity();
     row.setCatalogServiceId(serviceId);
     row.setName(created.name());

@@ -14,12 +14,18 @@ import java.util.stream.Stream;
 
 public final class PaymentPlanner {
 
+  public static final int BACKFILL_YEARS = 10;
+
   private static final Comparator<Payment> PAYMENT_ORDER =
       Comparator.comparing(Payment::dueDate)
           .thenComparing(payment -> payment.id() == null)
           .thenComparing(payment -> Objects.requireNonNullElse(payment.id(), 0L));
 
   private PaymentPlanner() {}
+
+  public static boolean canBackfill(LocalDate anchorDate, LocalDate createdOn) {
+    return !anchorDate.isBefore(createdOn.minusYears(BACKFILL_YEARS));
+  }
 
   public static long priceInForce(List<PriceChange> priceHistory, LocalDate on) {
     return priceHistory.stream()
